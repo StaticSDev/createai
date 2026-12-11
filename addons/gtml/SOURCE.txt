@@ -1,0 +1,1 @@
+Плагин GTML (MIT): https://github.com/Niekvdm/godot-plugins-gtml — UI на HTML/CSS внутри Godot (GtmlView).

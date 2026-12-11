@@ -1,0 +1,51 @@
+<div class="hud">
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-mark">CREATEAI</span>
+      <span class="brand-sub">{{ stage_str }}</span>
+    </div>
+    <div class="chips">
+      <div class="chip"><span class="chip-k">БАЛАНС</span><span class="chip-v amber">{{ money_str }}</span></div>
+      <div class="chip"><span class="chip-k">TFLOPS</span><span class="chip-v teal">{{ tf_str }}</span></div>
+      <div class="chip"><span class="chip-k">МОЩНОСТЬ</span><span class="chip-v" :class="{ bad: power_bad }">{{ power_str }}</span></div>
+      <div class="chip"><span class="chip-k">ЗАЛ</span><span class="chip-v" :class="{ bad: temp_bad }">{{ temp_str }}</span></div>
+      <div class="chip"><span class="chip-k">ПОТОК</span><span class="chip-v green">{{ income_str }}</span></div>
+      <div class="chip"><span class="chip-k">НАУКА</span><span class="chip-v amber">{{ rp_str }}</span></div>
+    </div>
+    <div class="tier">
+      <span class="tier-name">{{ tier_str }}</span>
+      <div class="segs"><span v-for="sg in tier_segs" :key="sg.i" class="seg amber" :class="{ on: sg.on }"></span></div>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div v-if="prompt_text != ''" class="prompt">{{ prompt_text }}</div>
+  <div v-if="toast_text != ''" class="toast">{{ toast_text }}</div>
+
+  <div class="bottomrow">
+    <div class="leftcol">
+      <div class="logcard">
+        <div v-for="ln in log_lines" :key="ln.id" class="logline" :class="ln.cls">{{ ln.text }}</div>
+      </div>
+      <div class="traincard">
+        <div class="train-head">
+          <span class="train-k">ОБУЧЕНИЕ</span>
+          <span class="train-title">{{ train_title }}</span>
+        </div>
+        <div class="segs">
+          <span v-for="sg in train_segs" :key="sg.i" class="seg" :class="{ on: sg.on }"></span>
+        </div>
+        <div class="train-metrics">{{ train_metrics }}</div>
+      </div>
+    </div>
+    <div class="hint">WASD движение · мышь обзор · Shift бег · E действие · R стойка · 1–9 склад · H ноутбук</div>
+    <div class="hotcard">
+      <div class="hot-title">СКЛАД · ВЫБОР 1–9</div>
+      <div class="hotrow">
+        <button v-for="h in hotbar" :key="h.i" class="hot" :class="{ sel: h.sel }" @click="hot_pick(h.i)">{{ h.label }}</button>
+        <span v-if="hotbar_empty" class="hot-empty">пусто — собери сервер в мастерской</span>
+      </div>
+    </div>
+  </div>
+</div>

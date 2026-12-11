@@ -1,4 +1,4 @@
-; CreateAI 3D V2 — Godot 4.8
+; CreateAI 3D V3 — Godot 4.8, UI на плагине GTML (HTML/CSS)
 config_version=5
 
 [application]
@@ -10,13 +10,17 @@ config/icon="res://icon.svg"
 
 [autoload]
 
-Game="*res://scripts/game.gd"
+Sim="*res://core/state.gd"
 
 [display]
 
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gtml/plugin.cfg")
 
 [physics]
 
