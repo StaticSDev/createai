@@ -1,0 +1,17 @@
+# Godot
+createai3d/.godot/
+createai3d/export/
+*.x86_64
+*.exe
+*.pck
+
+# ОС и редакторы
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Временные файлы сборки ассетов
+/tmp/
+*.log

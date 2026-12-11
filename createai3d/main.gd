@@ -1,0 +1,2706 @@
+extends Node3D
+## CreateAI 3D — дата-центр от первого лица / с орбитальной камерой.
+## Строй серверы, обучай нейронки на своём кластере, деплой, исследуй, выполняй заказы.
+
+# ============ ДАННЫЕ ============
+const SERVER_TYPES := {
+	"gpu1": {"name": "GPU-узел RTX 4090 ×4", "cost": 4500, "power": 2.6, "tflops": 330.0, "heat": 1.0, "tag": "gpu", "desc": "Четыре народных карты. Дёшево, горячо, сердито."},
+	"gpu2": {"name": "H100-кластер ×8 NVLink", "cost": 26000, "power": 8.5, "tflops": 1650.0, "heat": 1.5, "tag": "gpu", "desc": "Серьёзный машинный зал в одной стойке. Требует охлаждения."},
+	"gpu3": {"name": "TPU Pod v5p", "cost": 95000, "power": 15.0, "tflops": 4400.0, "heat": 1.25, "tag": "gpu", "req": "distributed", "req_text": "нужно исследование «Распределённое обучение»", "desc": "Монстр для больших моделей. Обучает в разы быстрее."},
+	"cpu": {"name": "Data-узел 128 ядер + 1 ТБ RAM", "cost": 1900, "power": 0.9, "tflops": 25.0, "heat": 0.25, "tag": "data", "desc": "Готовит датасеты. Каждый такой узел: +20% к скорости обучения."},
+	"store": {"name": "NVMe-хранилище · 400 ТБ", "cost": 3200, "power": 0.6, "tflops": 0.0, "heat": 0.1, "tag": "store", "desc": "Качество моделей растёт: +4% за узел (до +28%)."},
+	"cool": {"name": "Чиллер + кондиционеры зала", "cost": 2400, "power": 1.3, "tflops": 0.0, "heat": 0.0, "cool": 14.0, "tag": "cool", "desc": "Снимает ~14°C с зала под нагрузкой. Ставь до пожара."},
+	"gen": {"name": "Генератор + линия 10 кВт", "cost": 5200, "power": 0.0, "tflops": 0.0, "heat": 0.0, "power_cap": 10.0, "tag": "power", "desc": "+10 кВт к электрической мощности зала."},
+	"net": {"name": "InfiniBand-сеть 400 Гбит/с", "cost": 7200, "power": 0.7, "tflops": 0.0, "heat": 0.05, "tag": "net", "desc": "Синхронизация узлов без тормозов: +15% к обучению за штуку (до +60%)."},
+}
+const MODEL_TYPES := {
+	"chat": {"name": "Чат-бот", "price": 1.0},
+	"code": {"name": "Генератор кода", "price": 1.25},
+	"image": {"name": "Генератор изображений", "price": 1.5},
+	"voice": {"name": "Синтез голоса", "price": 1.1},
+	"analyst": {"name": "Аналитик данных", "price": 1.35},
+}
+const SIZES := {
+	"nano": {"label": "0.1B · Nano", "b": 0.1, "work": 45.0, "build": 400},
+	"small": {"label": "1B · Small", "b": 1.0, "work": 190.0, "build": 2500},
+	"medium": {"label": "7B · Medium", "b": 7.0, "work": 850.0, "build": 14000},
+	"large": {"label": "70B · Large", "b": 70.0, "work": 5200.0, "build": 90000, "req": "moe", "req_text": "нужно исследование «Mixture of Experts»"},
+}
+const DATASETS := {
+	"web": {"name": "Веб-скрейп · 2 ТБ мусора", "q": 0.62, "mult": 0.8, "cost": 150},
+	"wiki": {"name": "Курируемый корпус · Вики+книги", "q": 0.84, "mult": 1.0, "cost": 900},
+	"synth": {"name": "Синтетика от учителя", "q": 0.95, "mult": 1.25, "cost": 4200},
+}
+const GPU_OPTS := {
+	"none": {"name": "Без GPU (CPU-only)", "short": "CPU-only", "cost": 0, "tf": 25.0, "power": 0.3, "heat": 0.08, "kind": "cpu"},
+	"rtx2": {"name": "RTX 4090 ×2", "short": "RTX4090×2", "cost": 2200, "tf": 165.0, "power": 1.3, "heat": 0.55, "kind": "gpu"},
+	"rtx4": {"name": "RTX 4090 ×4", "short": "RTX4090×4", "cost": 4200, "tf": 330.0, "power": 2.6, "heat": 1.0, "kind": "gpu"},
+	"rtx8": {"name": "RTX 4090 ×8", "short": "RTX4090×8", "cost": 8200, "tf": 660.0, "power": 5.0, "heat": 1.6, "kind": "gpu"},
+	"h1004": {"name": "H100 ×4 NVLink", "short": "H100×4", "cost": 16000, "tf": 820.0, "power": 4.2, "heat": 1.25, "kind": "gpu"},
+	"h1008": {"name": "H100 ×8 NVLink", "short": "H100×8", "cost": 30000, "tf": 1650.0, "power": 8.5, "heat": 1.9, "kind": "gpu"},
+	"tpu1": {"name": "TPU v5e ×1", "short": "TPU×1", "cost": 14000, "tf": 700.0, "power": 3.0, "heat": 0.9, "kind": "tpu", "req": "distributed"},
+	"tpu4": {"name": "TPU Pod ×4", "short": "TPU×4", "cost": 52000, "tf": 2800.0, "power": 9.0, "heat": 1.6, "kind": "tpu", "req": "tpu_fabric"},
+}
+const CPU_OPTS := {
+	"c4": {"name": "CPU 4 ядра", "cost": 120, "cores": 4, "power": 0.15},
+	"c16": {"name": "CPU 16 ядер", "cost": 300, "cores": 16, "power": 0.3},
+	"c64": {"name": "CPU 64 ядра", "cost": 1100, "cores": 64, "power": 0.7},
+	"c128": {"name": "CPU 128 ядер", "cost": 2400, "cores": 128, "power": 1.2},
+}
+const RAM_OPTS := {
+	"r128": {"name": "RAM 128 ГБ", "cost": 250, "gb": 128, "power": 0.1},
+	"r512": {"name": "RAM 512 ГБ", "cost": 900, "gb": 512, "power": 0.2},
+	"r2048": {"name": "RAM 2 ТБ", "cost": 3200, "gb": 2048, "power": 0.5},
+	"r8192": {"name": "RAM 8 ТБ", "cost": 11000, "gb": 8192, "power": 1.2},
+}
+const NVME_OPTS := {
+	"nv0": {"name": "NVMe нет", "cost": 0, "tb": 0, "power": 0.0},
+	"nv2": {"name": "NVMe 2 ТБ", "cost": 350, "tb": 2, "power": 0.05},
+	"nv8": {"name": "NVMe 8 ТБ", "cost": 1200, "tb": 8, "power": 0.1},
+	"nv32": {"name": "NVMe 32 ТБ", "cost": 4200, "tb": 32, "power": 0.25},
+	"nv128": {"name": "NVMe 128 ТБ", "cost": 14000, "tb": 128, "power": 0.6},
+}
+const COOL_OPTS := {
+	"air": {"name": "Воздух (вентиляторы)", "cost": 0, "heat_mult": 1.0, "cool_bonus": 0.0, "power": 0.0},
+	"liquid": {"name": "Жидкостное (СЖО)", "cost": 1800, "heat_mult": 0.55, "cool_bonus": 4.0, "power": 0.4, "req": "liquid_ops"},
+	"immersion": {"name": "Иммерсионное", "cost": 4500, "heat_mult": 0.3, "cool_bonus": 9.0, "power": 0.9, "req": "gen4"},
+}
+const NET_OPTS := {
+	"none": {"name": "Встроенный Ethernet", "cost": 0, "bonus": 0.0, "power": 0.05},
+	"eth25": {"name": "25 Гбит/с", "cost": 300, "bonus": 0.05, "power": 0.15},
+	"ib400": {"name": "InfiniBand 400 Гбит/с", "cost": 6500, "bonus": 0.15, "power": 0.7},
+}
+const PSU_OPTS := {
+	"none": {"name": "Обычное питание", "cost": 0, "kw": 0.0},
+	"line10": {"name": "Линия +10 кВт в зал", "cost": 2000, "kw": 10.0},
+}
+const ARCHS := {
+	"rnn": {"name": "Gen1 · MLP/RNN", "work": 0.7, "quality": 0.92, "income": 0.7, "req": ""},
+	"transformer": {"name": "Gen2 · Transformer", "work": 1.0, "quality": 1.0, "income": 1.0, "req": "gen2"},
+	"moe": {"name": "Gen3 · Mixture of Experts", "work": 1.3, "quality": 1.03, "income": 1.6, "req": "moe"},
+	"diffusion": {"name": "Gen4 · Diffusion + SSM", "work": 1.5, "quality": 1.08, "income": 1.9, "req": "gen4"},
+	"agi": {"name": "Gen5 · AGI-прототип", "work": 2.2, "quality": 1.12, "income": 2.6, "req": "gen5"},
+}
+const LR_OPTS := {
+	"low": {"name": "LR низкий ×0.55 (бережный)", "speed": 0.55, "q": 1.05},
+	"std": {"name": "LR стандартный ×1.0", "speed": 1.0, "q": 1.0},
+	"high": {"name": "LR высокий ×1.65 (рисковый)", "speed": 1.65, "q": 0.94},
+}
+const BATCH_OPTS := {
+	"small": {"name": "Батч малый (точно, медленно)", "speed": 0.8, "q": 1.04},
+	"std": {"name": "Батч стандартный", "speed": 1.0, "q": 1.0},
+	"large": {"name": "Батч большой (быстро, грубее)", "speed": 1.25, "q": 0.96},
+}
+const RAM_REQ := {"nano": 0, "small": 512, "medium": 2048, "large": 8192}
+const WORKER_ROLES := {
+	"ml": {"name": "ML-инженер", "base_cost": 1200, "desc": "+8% скорость обучения и +1% качества за уровень. Качается на обучениях."},
+	"devops": {"name": "DevOps", "base_cost": 900, "desc": "-1.5°C в зале за уровень, перегревы реже. Качается на заказах."},
+	"data": {"name": "Data Scientist", "base_cost": 1000, "desc": "+1.5% качества моделей за уровень. Качается на обучениях."},
+	"sales": {"name": "Продакт", "base_cost": 800, "desc": "+6% дохода моделей за уровень. Качается на деплоях и заказах."},
+}
+const BRANCHES := {"compute": "ВЫЧИСЛЕНИЯ", "efficiency": "ЭФФЕКТИВНОСТЬ", "arch": "АРХИТЕКТУРА МОДЕЛЕЙ", "data": "ДАННЫЕ", "commerce": "КОММЕРЦИЯ"}
+const RESEARCH := {
+	"attention": {"name": "FlashAttention-2", "cost": 6, "branch": "compute", "req": "", "desc": "+25% к скорости обучения."},
+	"distributed": {"name": "Распределённое обучение", "cost": 12, "branch": "compute", "req": "attention", "desc": "Разблокирует TPU в конструкторе. Если GPU ≥3 — ещё +30% к скорости."},
+	"tpu_fabric": {"name": "TPU-фабрика", "cost": 22, "branch": "compute", "req": "distributed", "desc": "TPU Pod ×4 в конструкторе и +30% к скорости при установленном TPU."},
+	"quant": {"name": "Квантование INT4", "cost": 10, "branch": "efficiency", "req": "", "desc": "GPU едят на 20% меньше энергии, доход от деплоя +15%."},
+	"fp8": {"name": "FP8-ядра", "cost": 18, "branch": "efficiency", "req": "quant", "desc": "Ещё −15% энергии и +10% к доходу моделей."},
+	"liquid_ops": {"name": "СЖО-инфраструктура", "cost": 16, "branch": "efficiency", "req": "quant", "desc": "Жидкостное охлаждение в конструкторе. Зал на 4°C холоднее."},
+	"autotune": {"name": "Авто-тюнинг охлаждения", "cost": 7, "branch": "efficiency", "req": "liquid_ops", "desc": "Температура зала на 6°C ниже при той же нагрузке."},
+	"gen2": {"name": "Gen2: Transformer", "cost": 8, "branch": "arch", "req": "", "desc": "Открывает архитектуру Transformer (Gen2) в лаборатории."},
+	"lora": {"name": "LoRA и дообучение", "cost": 8, "branch": "arch", "req": "gen2", "desc": "+6% к качеству моделей, дообучение эффективнее."},
+	"moe": {"name": "Gen3: Mixture of Experts", "cost": 20, "branch": "arch", "req": "gen2", "desc": "Открывает Gen3 MoE. Старым моделям: доход +80%."},
+	"gen4": {"name": "Gen4: Diffusion + SSM", "cost": 34, "branch": "arch", "req": "moe", "desc": "Открывает Gen4 (+качество, +доход) и иммерсионное охлаждение."},
+	"gen5": {"name": "Gen5: AGI-прототип", "cost": 60, "branch": "arch", "req": "gen4", "desc": "Открывает Gen5: двойной доход, максимум качества, вдвое дольше обучение."},
+	"data_pipe": {"name": "Дата-пайплайны", "cost": 9, "branch": "data", "req": "", "desc": "+4% к качеству всех моделей."},
+	"synth_gen": {"name": "Синтетическая генерация данных", "cost": 14, "branch": "data", "req": "data_pipe", "desc": "Синтетический датасет качественнее (+3%) и на 30% дешевле."},
+	"pricing": {"name": "Динамическое ценообразование", "cost": 9, "branch": "commerce", "req": "", "desc": "+25% к доходу всех задеплоенных моделей."},
+	"enterprise": {"name": "Enterprise-продажи", "cost": 16, "branch": "commerce", "req": "pricing", "desc": "Награды по заказам клиентов +50%."},
+	"viral": {"name": "Виральность", "cost": 14, "branch": "commerce", "req": "pricing", "desc": "Пользователи растут на 50% быстрее."},
+}
+
+
+const TIERS := [
+	{"at": 0.0, "name": "ГАРАЖ"},
+	{"at": 15000.0, "name": "СТАРТАП"},
+	{"at": 80000.0, "name": "ДАТА-ЦЕНТР"},
+	{"at": 400000.0, "name": "КЛАСТЕРНЫЙ МАГНАТ"},
+	{"at": 2000000.0, "name": "ГИПЕРМАСШТАБ"},
+	{"at": 10000000.0, "name": "КОРПОРАЦИЯ ИИ"},
+]
+const COL_AMBER := Color(0.91, 0.64, 0.24)
+const COL_TEAL := Color(0.44, 0.83, 0.75)
+const COL_GREEN := Color(0.62, 0.77, 0.42)
+const SAVE_PATH := "user://createai3d_save.json"
+const GLB_RACK := preload("res://assets/rack_cabinet.glb")
+const GLB_UNIT := preload("res://assets/server_unit.glb")
+const GLB_TERMINAL := preload("res://assets/terminal.glb")
+const GLB_GEN := preload("res://assets/generator.glb")
+const GLB_AC := preload("res://assets/ac_unit.glb")
+const GLB_DRONE := preload("res://assets/drone.glb")
+
+class Chart:
+	extends Control
+	var pts: Array = [] # Vector3(progress, loss01, acc01)
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.06, 0.07, 0.08))
+		for i in range(1, 4):
+			var y := size.y * float(i) / 4.0
+			draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.23, 0.25, 0.29))
+		var font := get_theme_default_font()
+		draw_string(font, Vector2(8, 16), "loss", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, COL_AMBER)
+		draw_string(font, Vector2(52, 16), "accuracy", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, COL_TEAL)
+		if pts.size() < 2:
+			draw_string(font, Vector2(10, size.y * 0.6), "график появится во время обучения", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 0.6, 0.65))
+			return
+		_draw_line(0, COL_AMBER)
+		_draw_line(1, COL_TEAL)
+	func _draw_line(idx: int, col: Color) -> void:
+		var prev := Vector2.ZERO
+		for i in pts.size():
+			var p: Vector3 = pts[i]
+			var v: float = p.y if idx == 0 else p.z
+			var cur := Vector2(p.x * size.x, size.y - 6.0 - clampf(v, 0.0, 1.0) * (size.y - 14.0))
+			if i > 0:
+				draw_line(prev, cur, col, 2.0)
+			prev = cur
+
+# ============ СОСТОЯНИЕ ============
+var money := 12000.0
+var rp := 0
+var slots := 6
+var power_cap := 14.0
+var servers: Array = [{"type": "gpu1", "temp": 34.0}, {"type": "cpu", "temp": 31.0}] # {"type": String, "temp": float}
+var models: Array = [] # {"id","name","type","size","data","epochs","score","status","users","earned"}
+var research := {}
+var contracts: Array = []
+var training := {}
+var sel_tab := "shop"
+var sel_type := "chat"
+var sel_size := "nano"
+var sel_data := "wiki"
+var sel_epochs := 3
+var sel_arch := "rnn"
+var sel_lr := "std"
+var sel_batch := "std"
+var sel_gpu := "rtx4"
+var sel_cpu := "c64"
+var sel_ram := "r512"
+var sel_nvme := "nv2"
+var sel_cool := "air"
+var sel_net := "eth25"
+var sel_psu := "none"
+var workers: Array = []
+var focus_rack := -1
+var ambient_hot := 0.0
+var hot_until := 0.0
+var game_time := 0.0
+var next_contract_at := 25.0
+var uid_counter := 1
+var logs: Array = []
+
+# ============ УЗЛЫ ============
+var player: CharacterBody3D
+var head: Node3D
+var walk_cam: Camera3D
+var orbit_cam: Camera3D
+var mode := "orbit" # orbit | walk
+var orbit_yaw := 0.0
+var orbit_pitch := 0.68
+var orbit_dist := 18.0
+var orbit_target := Vector3(0, 1.2, -1)
+var dragging := false
+var panel_open := true
+var slot_plates: Array = [] # MeshInstance3D по глобальным слотам
+var slot_plate_mats: Array = []
+var slot_led_mats: Array = [] # Array of Array[StandardMaterial3D]
+var slot_led_base: Array = [] # Array of Array[Color]
+var slot_unit_nodes: Array = [] # инстансы server_unit.glb по слотам
+var slot_face_mats: Array = [] # уникальные материалы Face по слотам (красятся по температуре)
+var gen_props: Array = [] # инстансы генераторов в зале
+var ac_props: Array = [] # инстансы кондиционеров на стене
+var drones: Array = [] # патрульные дроны {"node","t","speed","phase","rx","rz","y"}
+var toast_lbl: Label
+var toast_until := 0.0
+var st_btn: StyleBoxFlat
+var st_btn_hover: StyleBoxFlat
+var st_btn_pressed: StyleBoxFlat
+var st_btn_disabled: StyleBoxFlat
+var st_btn_primary: StyleBoxFlat
+var st_btn_primary_hover: StyleBoxFlat
+var st_btn_primary_pressed: StyleBoxFlat
+var lbl_panel_title: Label
+var wall_lbl: Label3D
+var lbl_money: Label
+var lbl_tf: Label
+var lbl_power: Label
+var lbl_income: Label
+var lbl_rp: Label
+var lbl_tier: Label
+var tier_fill: ProgressBar
+var lbl_temp: Label
+var prompt_lbl: Label
+var hint_lbl: Label
+var train_status_lbl: Label
+var train_bar: ProgressBar
+var train_metrics_lbl: Label
+var log_rt: RichTextLabel
+var panel_root: PanelContainer
+var panel_box: VBoxContainer
+var tab_buttons := {}
+var chart: Chart
+var lab_est_lbl: Label
+var epoch_val_lbl: Label
+var tick_acc := 0.0
+var blink_on := true
+var test_mode := false
+var panel_scroll: ScrollContainer
+var backdrop: ColorRect
+var _icon_cache := {}
+
+func _ready() -> void:
+	randomize()
+	_build_environment()
+	_build_hall()
+	_build_player()
+	_build_ui()
+	_load_save()
+	_normalize_servers()
+	if logs.is_empty():
+		log_line("CreateAI 3D запущен. Стартуем в гараже: $12 000, RTX-узел и data-узел.", "#ffcf87")
+		log_line("F — режим от первого лица · E — действие · H — окно · мышь+колесо — орбита")
+	_sync_all_slots()
+	_refresh_top()
+	_rebuild_panel()
+	_update_train_ui()
+	var user_args := OS.get_cmdline_user_args()
+	for a in user_args:
+		if a.begins_with("--shot="):
+			_take_shot(a.trim_prefix("--shot="))
+	if user_args.has("--bench"):
+		_run_bench()
+	if user_args.has("--test-sim"):
+		_run_test_sim()
+		get_tree().quit()
+
+# ============ ПОСТРОЕНИЕ ЗАЛА ============
+func _mat(color: Color, rough := 0.85, metal := 0.0, emission := Color(0, 0, 0), energy := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metal
+	if energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission
+		m.emission_energy_multiplier = energy
+	return m
+
+func _box(parent: Node, pos: Vector3, size: Vector3, mat: Material, nm := "box") -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = pos
+	if mat:
+		mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+func _collider_box(parent: Node, pos: Vector3, size: Vector3, kind := "", idx := -1) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	if kind != "":
+		body.set_meta("kind", kind)
+		body.set_meta("index", idx)
+	parent.add_child(body)
+	return body
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.04, 0.05, 0.06)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.6, 0.65, 0.7)
+	env.ambient_light_energy = 0.75
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.07, 0.09, 0.11)
+	env.fog_light_energy = 0.6
+	env.fog_density = 0.0008
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.35
+	env.ssao_enabled = true
+	env.ssil_enabled = true
+	env.sdfgi_enabled = true
+	env.volumetric_fog_enabled = false
+	env.volumetric_fog_density = 0.004
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -30, 0)
+	sun.light_energy = 0.65
+	sun.shadow_enabled = true
+	sun.light_color = Color(0.85, 0.88, 0.92)
+	add_child(sun)
+	for lp in [Vector3(-9, 6.4, -1), Vector3(9, 6.4, -1), Vector3(-9, 6.4, -8), Vector3(9, 6.4, 5)]:
+		var o := OmniLight3D.new()
+		o.position = lp
+		o.light_color = Color(1.0, 0.85, 0.6)
+		o.light_energy = 1.3
+		o.omni_range = 17.0
+		add_child(o)
+
+func cyl_mesh(pos: Vector3, radius: float, height: float, material: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	cm.radial_segments = 10
+	mi.mesh = cm
+	mi.position = pos
+	if material:
+		mi.material_override = material
+	add_child(mi)
+	return mi
+
+func _find_node(root: Node, nm: String) -> Node:
+	if root.name == nm:
+		return root
+	for ch in root.get_children():
+		var r := _find_node(ch, nm)
+		if r:
+			return r
+	return null
+
+func _build_hall() -> void:
+	var floor_mat := _mat(Color(0.18, 0.19, 0.21), 0.9, 0.15)
+	_box(self, Vector3(0, -0.15, 0), Vector3(38, 0.3, 28), floor_mat, "floor")
+	_collider_box(self, Vector3(0, -0.5, 0), Vector3(38, 1.0, 28))
+	var wall_mat := _mat(Color(0.22, 0.24, 0.27), 0.95)
+	_box(self, Vector3(0, 4, -13.2), Vector3(38, 8, 0.4), wall_mat, "back_wall")
+	_box(self, Vector3(0, 4, 14.2), Vector3(38, 8, 0.4), wall_mat, "front_wall")
+	_box(self, Vector3(-18.2, 4, 0), Vector3(0.4, 8, 28), wall_mat, "left_wall")
+	_box(self, Vector3(18.2, 4, 0), Vector3(0.4, 8, 28), wall_mat, "right_wall")
+	_collider_box(self, Vector3(0, 4, -13.2), Vector3(38, 8, 0.6))
+	_collider_box(self, Vector3(0, 4, 14.2), Vector3(38, 8, 0.6))
+	_collider_box(self, Vector3(-18.2, 4, 0), Vector3(0.6, 8, 28))
+	_collider_box(self, Vector3(18.2, 4, 0), Vector3(0.6, 8, 28))
+	# световые полосы вдоль прохода
+	var strip_mat := _mat(Color(0.08, 0.2, 0.18), 0.6, 0.0, COL_TEAL, 1.6)
+	_box(self, Vector3(0, 0.06, -5.2), Vector3(36, 0.06, 0.18), strip_mat, "strip1")
+	_box(self, Vector3(0, 0.06, 3.2), Vector3(36, 0.06, 0.18), strip_mat, "strip2")
+	# балки потолка и светильники
+	var beam_mat := _mat(Color(0.16, 0.18, 0.2), 0.8, 0.4)
+	var lamp_mat := _mat(Color(0.9, 0.8, 0.55), 0.5, 0.0, Color(1.0, 0.82, 0.5), 1.3)
+	for i in range(6):
+		var z := -11.0 + float(i) * 4.4
+		_box(self, Vector3(0, 7.7, z), Vector3(36, 0.3, 0.45), beam_mat, "beam")
+		for x in [-8.0, 0.0, 8.0]:
+			_box(self, Vector3(x, 7.35, z), Vector3(2.6, 0.1, 0.35), lamp_mat, "lamp")
+	# ряды стоек: GLB-модели из Blender (кабинет + юниты по слотам)
+	var row_a_z := -8.0
+	var row_b_z := 6.0
+	var cab_idx := 0
+	for row in range(2):
+		var z: float = row_a_z if row == 0 else row_b_z
+		var rot_y := 0.0 if row == 0 else PI
+		for c in range(9):
+			var x := -16.0 + float(c) * 4.0
+			var cab := Node3D.new()
+			cab.name = "Rack_%d" % cab_idx
+			cab.position = Vector3(x, 0, z)
+			cab.rotation.y = rot_y
+			add_child(cab)
+			var glb_cab = GLB_RACK.instantiate()
+			cab.add_child(glb_cab)
+			_collider_box(cab, Vector3(0, 2.2, 0), Vector3(1.85, 4.4, 1.2), "rack", cab_idx)
+			var lbl := Label3D.new()
+			lbl.text = "R-%d" % (cab_idx + 1)
+			lbl.font_size = 64
+			lbl.pixel_size = 0.008
+			lbl.modulate = COL_AMBER
+			lbl.position = Vector3(0, 4.65, 0.62)
+			cab.add_child(lbl)
+			for s_idx in range(6):
+				var y := 0.62 + float(s_idx) * 0.62
+				var plate_mat := _mat(Color(0.07, 0.08, 0.09), 0.6, 0.3)
+				var plate := _box(cab, Vector3(0, y, 0.56), Vector3(1.5, 0.52, 0.07), plate_mat, "unit_blank")
+				slot_plates.append(plate)
+				slot_plate_mats.append(plate_mat)
+				var unit = GLB_UNIT.instantiate()
+				unit.name = "Unit"
+				unit.position = Vector3(0, y, 0.27)
+				unit.visible = false
+				cab.add_child(unit)
+				slot_unit_nodes.append(unit)
+				var face_mat: StandardMaterial3D = null
+				var face := _find_node(unit, "Face") as MeshInstance3D
+				if face and face.mesh and face.mesh.get_surface_count() > 0:
+					var src_mat := face.mesh.surface_get_material(0) as StandardMaterial3D
+					if src_mat:
+						face_mat = src_mat.duplicate()
+						face.set_surface_override_material(0, face_mat)
+				slot_face_mats.append(face_mat)
+				var led_mats: Array = []
+				var led_base: Array = [COL_GREEN, COL_TEAL, Color(0.2, 0.22, 0.24)]
+				for lname in ["LED1", "LED2", "LED3"]:
+					var led_node := _find_node(unit, lname) as MeshInstance3D
+					var lm: StandardMaterial3D = null
+					if led_node:
+						var lsrc := led_node.mesh.surface_get_material(0) as StandardMaterial3D if led_node.mesh else null
+						if lsrc:
+							lm = lsrc.duplicate()
+							led_node.material_override = lm
+					led_mats.append(lm)
+				slot_led_mats.append(led_mats)
+				slot_led_base.append(led_base)
+			cab_idx += 1
+	# кабельные лотки над стойками: длинные трассы с цветными кабелями
+	var tray_mat := _mat(Color(0.2, 0.22, 0.25), 0.5, 0.7)
+	var cable_cols := [COL_AMBER, COL_TEAL, Color(0.55, 0.3, 0.75), Color(0.2, 0.2, 0.22)]
+	for rz in [row_a_z, row_b_z]:
+		_box(self, Vector3(0, 5.05, rz), Vector3(36, 0.1, 0.55), tray_mat, "cable_tray")
+		for ci in range(cable_cols.size()):
+			var cc := cyl_mesh(Vector3(0, 4.92, rz - 0.18 + float(ci) * 0.12), 0.035, 36.0, _mat(cable_cols[ci], 0.45, 0.1))
+			cc.rotation.z = PI / 2.0
+	# большой экран на задней стене
+	var screen_mat := _mat(Color(0.03, 0.10, 0.12), 0.4, 0.0, Color(0.1, 0.35, 0.35), 0.7)
+	_box(self, Vector3(0, 5.7, -12.9), Vector3(11.5, 2.8, 0.18), screen_mat, "big_screen")
+	wall_lbl = Label3D.new()
+	wall_lbl.text = "CreateAI"
+	wall_lbl.font_size = 110
+	wall_lbl.pixel_size = 0.0085
+	wall_lbl.modulate = Color(0.85, 0.95, 0.95)
+	wall_lbl.position = Vector3(0, 5.7, -12.75)
+	add_child(wall_lbl)
+	# терминалы в проходе
+	_make_terminal(Vector3(-3.2, 0, -1.0), "ЖЕЛЕЗО", "shop", COL_AMBER)
+	_make_terminal(Vector3(3.2, 0, -1.0), "ОБУЧЕНИЕ", "lab", COL_TEAL)
+	# логотип на передней стене
+	var logo := Label3D.new()
+	logo.text = "CreateAI"
+	logo.font_size = 160
+	logo.pixel_size = 0.01
+	logo.modulate = Color(0.35, 0.3, 0.22, 0.9)
+	logo.position = Vector3(0, 5.2, 13.95)
+	logo.rotation.y = PI
+	add_child(logo)
+	_build_props()
+	_build_drones()
+	# пыль в воздухе
+	var dust := GPUParticles3D.new()
+	dust.amount = 220
+	dust.lifetime = 9.0
+	dust.preprocess = 9.0
+	dust.position = Vector3(0, 4.5, -1)
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, -1, 0)
+	pm.spread = 180.0
+	pm.gravity = Vector3.ZERO
+	pm.initial_velocity_min = 0.08
+	pm.initial_velocity_max = 0.3
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(17, 3.5, 12)
+	dust.process_material = pm
+	var dm := SphereMesh.new()
+	dm.radius = 0.02
+	dm.height = 0.04
+	dm.radial_segments = 4
+	dm.rings = 2
+	dm.material = _mat(Color(0.9, 0.85, 0.6), 1.0, 0.0, Color(1, 0.9, 0.6), 1.2)
+	dust.draw_pass_1 = dm
+	dust.visibility_aabb = AABB(Vector3(-20, -5, -14), Vector3(40, 10, 28))
+	add_child(dust)
+
+func _build_props() -> void:
+	# генераторы в углах зала (видны по числу купленных)
+	var gen_spots := [Vector3(-15.2, 0, 10.8), Vector3(15.2, 0, 10.8), Vector3(-15.2, 0, -11.2)]
+	var gen_rots := [0.35, -0.35, 0.0]
+	for i in gen_spots.size():
+		var g = GLB_GEN.instantiate()
+		g.position = gen_spots[i]
+		g.rotation.y = gen_rots[i]
+		add_child(g)
+		gen_props.append(g)
+	# кондиционеры на задней стене над стойками
+	for ax in [-13.0, -6.5, 6.5, 13.0]:
+		var ac = GLB_AC.instantiate()
+		ac.position = Vector3(ax, 6.35, -12.55)
+		add_child(ac)
+		ac_props.append(ac)
+	# ящики с запчастями и бочки — декорации по углам
+	var crate_mat := _mat(Color(0.3, 0.24, 0.16), 0.85, 0.05)
+	var crate_mat2 := _mat(Color(0.22, 0.26, 0.3), 0.7, 0.3)
+	_box(self, Vector3(16.8, 0.45, -11.5), Vector3(1.1, 0.9, 1.1), crate_mat, "crate")
+	_box(self, Vector3(16.7, 1.3, -11.4), Vector3(0.85, 0.8, 0.85), crate_mat2, "crate")
+	_box(self, Vector3(-16.8, 0.45, 11.8), Vector3(1.1, 0.9, 1.1), crate_mat2, "crate")
+	_box(self, Vector3(-16.9, 1.25, 11.7), Vector3(0.8, 0.7, 0.8), crate_mat, "crate")
+	var barrel_mat := _mat(Color(0.16, 0.2, 0.28), 0.55, 0.5)
+	cyl_mesh(Vector3(17.0, 0.5, 10.6), 0.32, 1.0, barrel_mat)
+	cyl_mesh(Vector3(16.2, 0.5, 11.4), 0.32, 1.0, _mat(Color(0.45, 0.3, 0.1), 0.55, 0.5))
+	_sync_props()
+
+func _sync_props() -> void:
+	var ngen := 0
+	var ncool := 0
+	for srv in servers:
+		if int(srv.get("rack", -1)) < 0:
+			continue
+		var c: Dictionary = srv.get("custom", {})
+		if float(c.get("gen_kw", 0.0)) > 0.0:
+			ngen += 1
+		if float(c.get("cool_bonus", 0.0)) >= 10.0:
+			ncool += 1
+	for i in gen_props.size():
+		(gen_props[i] as Node3D).visible = i < mini(ngen, gen_props.size())
+	for i in ac_props.size():
+		(ac_props[i] as Node3D).visible = i < mini(ncool, ac_props.size())
+
+func _build_drones() -> void:
+	var defs := [
+		{"rx": 14.0, "rz": 3.2, "y": 3.3, "speed": 0.14, "phase": 0.0},
+		{"rx": 10.0, "rz": 4.6, "y": 3.7, "speed": -0.1, "phase": 2.4},
+	]
+	for d in defs:
+		var node = GLB_DRONE.instantiate()
+		add_child(node)
+		drones.append({"node": node, "t": float(d.phase) * 3.0, "speed": float(d.speed),
+			"phase": float(d.phase), "rx": float(d.rx), "rz": float(d.rz), "y": float(d.y)})
+
+func _update_drones(delta: float) -> void:
+	for dr in drones:
+		dr.t = float(dr.t) + delta * float(dr.speed)
+		var t: float = dr.t
+		var pos := Vector3(cos(t) * float(dr.rx), float(dr.y) + sin(t * 3.0 + float(dr.phase)) * 0.22, -1.0 + sin(t) * float(dr.rz))
+		var node: Node3D = dr.node
+		var t2 := t + 0.06 * signf(float(dr.speed))
+		var nxt := Vector3(cos(t2) * float(dr.rx), pos.y, -1.0 + sin(t2) * float(dr.rz))
+		node.position = pos
+		if pos.distance_to(nxt) > 0.001:
+			node.look_at(nxt, Vector3.UP)
+		node.rotate_object_local(Vector3.FORWARD, sin(t * 2.0 + float(dr.phase)) * 0.12)
+
+func _make_terminal(pos: Vector3, title: String, kind: String, col: Color) -> void:
+	var root := Node3D.new()
+	root.name = "Terminal_" + kind
+	root.position = pos
+	add_child(root)
+	var term = GLB_TERMINAL.instantiate()
+	root.add_child(term)
+	var scr := _find_node(term, "Screen") as MeshInstance3D
+	if scr and scr.mesh and scr.mesh.get_surface_count() > 0:
+		var sm := scr.mesh.surface_get_material(0) as StandardMaterial3D
+		if sm:
+			var sm2: StandardMaterial3D = sm.duplicate()
+			sm2.emission = col
+			sm2.emission_energy_multiplier = 1.8
+			scr.set_surface_override_material(0, sm2)
+	_collider_box(root, Vector3(0, 0.9, 0), Vector3(1.3, 1.9, 0.9), kind, -1)
+	var lbl := Label3D.new()
+	lbl.text = title
+	lbl.font_size = 72
+	lbl.pixel_size = 0.006
+	lbl.modulate = col
+	lbl.position = Vector3(0, 2.35, 0.35)
+	root.add_child(lbl)
+	var ico := Label3D.new()
+	ico.text = "E / клик"
+	ico.font_size = 40
+	ico.pixel_size = 0.005
+	ico.modulate = Color(0.75, 0.78, 0.8)
+	ico.position = Vector3(0, 2.05, 0.35)
+	root.add_child(ico)
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.position = Vector3(0, 1.05, 2.0)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.7
+	cs.shape = cap
+	player.add_child(cs)
+	head = Node3D.new()
+	head.position = Vector3(0, 0.62, 0)
+	player.add_child(head)
+	walk_cam = Camera3D.new()
+	walk_cam.fov = 72.0
+	head.add_child(walk_cam)
+	add_child(player)
+	orbit_cam = Camera3D.new()
+	orbit_cam.fov = 58.0
+	add_child(orbit_cam)
+	orbit_cam.current = true
+	_apply_orbit()
+
+func _apply_orbit() -> void:
+	if orbit_cam == null:
+		return
+	var off := Vector3(sin(orbit_yaw) * cos(orbit_pitch), sin(orbit_pitch), cos(orbit_yaw) * cos(orbit_pitch)) * orbit_dist
+	orbit_cam.global_position = orbit_target + off
+	orbit_cam.look_at(orbit_target, Vector3.UP)
+
+# ============ UI ============
+func _style(bg: Color, border := Color(0.23, 0.25, 0.29)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(4)
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	return s
+
+func _icon(nm: String) -> Texture2D:
+	if _icon_cache.has(nm):
+		return _icon_cache[nm] as Texture2D
+	var tex := load("res://assets/icons/%s.png" % nm) as Texture2D
+	_icon_cache[nm] = tex
+	return tex
+
+func _lbl(parent: Node, text: String, size := 14, col := Color(0.85, 0.88, 0.9), wrap := false) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if wrap:
+		# только длинные тексты: фиксированная ширина панели, иначе лейбл схлопывается в столбик
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 640.0
+	parent.add_child(l)
+	return l
+
+func _make_styles() -> void:
+	if st_btn:
+		return
+	st_btn = _style(Color(0.16, 0.18, 0.2, 0.97), Color(0.32, 0.36, 0.42))
+	st_btn_hover = _style(Color(0.23, 0.26, 0.3, 0.97), COL_AMBER)
+	st_btn_pressed = _style(Color(0.36, 0.28, 0.12, 0.98), COL_AMBER)
+	st_btn_disabled = _style(Color(0.1, 0.11, 0.12, 0.9), Color(0.2, 0.22, 0.25))
+	st_btn_primary = _style(Color(0.91, 0.64, 0.24, 1.0), Color(1.0, 0.8, 0.4))
+	st_btn_primary_hover = _style(Color(1.0, 0.74, 0.34, 1.0), Color(1.0, 0.88, 0.55))
+	st_btn_primary_pressed = _style(Color(0.78, 0.53, 0.18, 1.0), Color(0.95, 0.7, 0.3))
+
+func _btn(parent: Node, text: String, primary := false, icon_name := "") -> Button:
+	_make_styles()
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", 14)
+	if icon_name != "":
+		var itex := _icon(icon_name)
+		if itex:
+			b.icon = itex
+			b.expand_icon = true
+	if primary:
+		b.add_theme_stylebox_override("normal", st_btn_primary)
+		b.add_theme_stylebox_override("hover", st_btn_primary_hover)
+		b.add_theme_stylebox_override("pressed", st_btn_primary_pressed)
+		b.add_theme_color_override("font_color", Color(0.12, 0.09, 0.04))
+		b.add_theme_color_override("font_hover_color", Color(0.12, 0.09, 0.04))
+		b.add_theme_color_override("font_pressed_color", Color(0.12, 0.09, 0.04))
+	else:
+		b.add_theme_stylebox_override("normal", st_btn)
+		b.add_theme_stylebox_override("hover", st_btn_hover)
+		b.add_theme_stylebox_override("pressed", st_btn_pressed)
+		b.add_theme_color_override("font_color", Color(0.88, 0.9, 0.92))
+		b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+		b.add_theme_color_override("font_pressed_color", Color(1.0, 0.82, 0.53))
+	b.add_theme_stylebox_override("disabled", st_btn_disabled)
+	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.48, 0.52))
+	b.add_theme_stylebox_override("focus", _style(Color(0, 0, 0, 0), COL_AMBER))
+	parent.add_child(b)
+	return b
+
+func _chip(parent: Node, caption: String, icon_name := "") -> Label:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color(0.13, 0.14, 0.16, 0.95), Color(0.3, 0.33, 0.38)))
+	p.custom_minimum_size = Vector2(176, 0)
+	parent.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	p.add_child(row)
+	if icon_name != "":
+		var tr := TextureRect.new()
+		var itex := _icon(icon_name)
+		if itex:
+			tr.texture = itex
+			tr.custom_minimum_size = Vector2(30, 30)
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(tr)
+	var v := VBoxContainer.new()
+	row.add_child(v)
+	_lbl(v, caption, 10, Color(0.55, 0.6, 0.66))
+	return _lbl(v, "—", 16, Color(0.95, 0.9, 0.8))
+
+func toast(msg: String) -> void:
+	if toast_lbl == null:
+		return
+	toast_lbl.text = msg
+	toast_lbl.modulate.a = 1.0
+	toast_lbl.visible = true
+	toast_until = game_time + 3.0
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	# верхняя панель ресурсов
+	var top := PanelContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.add_theme_stylebox_override("panel", _style(Color(0.07, 0.08, 0.09, 0.92), COL_AMBER))
+	layer.add_child(top)
+	var tv := VBoxContainer.new()
+	top.add_child(tv)
+	var title_row := HBoxContainer.new()
+	tv.add_child(title_row)
+	var title := _lbl(title_row, "CreateAI 3D", 22, Color(0.95, 0.9, 0.8))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var res_row := HBoxContainer.new()
+	res_row.add_theme_constant_override("separation", 8)
+	tv.add_child(res_row)
+	lbl_money = _chip(res_row, "БАЛАНС", "coin")
+	lbl_tf = _chip(res_row, "ВЫЧИСЛЕНИЯ · TFLOPS", "chip")
+	lbl_power = _chip(res_row, "МОЩНОСТЬ · КВТ", "bolt")
+	lbl_temp = _chip(res_row, "ТЕМПЕРАТУРА ЗАЛА", "thermo")
+	lbl_income = _chip(res_row, "ПОТОК · $/СЕК", "chart")
+	lbl_rp = _chip(res_row, "ИССЛЕДОВАНИЯ", "flask")
+	var tier_row := HBoxContainer.new()
+	tv.add_child(tier_row)
+	lbl_tier = _lbl(tier_row, "ГАРАЖ", 13, Color(1.0, 0.82, 0.53))
+	tier_fill = ProgressBar.new()
+	tier_fill.custom_minimum_size = Vector2(320, 12)
+	tier_fill.show_percentage = false
+	tier_fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tier_row.add_child(tier_fill)
+	# нижняя левая: обучение + журнал
+	var bottom := PanelContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bottom.offset_left = 10
+	bottom.offset_top = -205
+	bottom.offset_right = 470
+	bottom.offset_bottom = -10
+	bottom.add_theme_stylebox_override("panel", _style(Color(0.07, 0.08, 0.09, 0.88)))
+	layer.add_child(bottom)
+	var bv := VBoxContainer.new()
+	bottom.add_child(bv)
+	var train_head := HBoxContainer.new()
+	bv.add_child(train_head)
+	var train_ico := TextureRect.new()
+	var titex := _icon("server")
+	if titex:
+		train_ico.texture = titex
+		train_ico.custom_minimum_size = Vector2(26, 26)
+		train_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		train_head.add_child(train_ico)
+	_lbl(train_head, "ОБУЧЕНИЕ", 13, COL_AMBER)
+	train_status_lbl = _lbl(train_head, "кластер простаивает", 13, Color(0.65, 0.7, 0.75))
+	train_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	train_bar = ProgressBar.new()
+	train_bar.custom_minimum_size = Vector2(0, 14)
+	train_bar.show_percentage = false
+	bv.add_child(train_bar)
+	train_metrics_lbl = _lbl(bv, "loss — · accuracy — · скорость —", 13, COL_TEAL)
+	log_rt = RichTextLabel.new()
+	log_rt.bbcode_enabled = true
+	log_rt.custom_minimum_size = Vector2(0, 82)
+	log_rt.scroll_active = true
+	log_rt.add_theme_font_size_override("normal_font_size", 12)
+	log_rt.add_theme_color_override("default_color", Color(0.8, 0.83, 0.85))
+	bv.add_child(log_rt)
+	# подсказка управления + прицел-взаимодействие
+	hint_lbl = _lbl(layer, "ЛКМ — выбрать стойку/терминал · колесо — зум · ПКМ+мышь — вращение · F — от первого лица · H — окно", 13, Color(0.7, 0.74, 0.78))
+	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_lbl.offset_bottom = -88
+	hint_lbl.offset_top = -114
+	prompt_lbl = _lbl(layer, "", 17, COL_AMBER)
+	prompt_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_lbl.offset_left = -260
+	prompt_lbl.offset_right = 260
+	prompt_lbl.offset_top = 130
+	prompt_lbl.offset_bottom = 160
+	prompt_lbl.visible = false
+	toast_lbl = _lbl(layer, "", 16, Color(1.0, 0.85, 0.55))
+	toast_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_lbl.offset_top = 122
+	toast_lbl.offset_bottom = 156
+	toast_lbl.add_theme_stylebox_override("normal", _style(Color(0.1, 0.09, 0.07, 0.88), COL_AMBER))
+	toast_lbl.visible = false
+	# правая панель-вкладки
+	backdrop = ColorRect.new()
+	backdrop.color = Color(0.02, 0.02, 0.03, 0.58)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.visible = false
+	backdrop.gui_input.connect(_on_backdrop_input)
+	layer.add_child(backdrop)
+	panel_root = PanelContainer.new()
+	panel_root.anchor_left = 0.5
+	panel_root.anchor_right = 0.5
+	panel_root.anchor_top = 0.5
+	panel_root.anchor_bottom = 0.5
+	panel_root.offset_left = -395
+	panel_root.offset_right = 395
+	panel_root.offset_top = -274
+	panel_root.offset_bottom = 274
+	var win_style := _style(Color(0.09, 0.1, 0.12, 0.98), COL_AMBER)
+	win_style.set_border_width_all(2)
+	panel_root.visible = false
+	panel_root.add_theme_stylebox_override("panel", win_style)
+	layer.add_child(panel_root)
+	var pv := VBoxContainer.new()
+	panel_root.add_child(pv)
+	var hdr := HBoxContainer.new()
+	pv.add_child(hdr)
+	lbl_panel_title = _lbl(hdr, "СЕРВЕРЫ", 16, COL_AMBER)
+	lbl_panel_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close_b2 := _btn(hdr, "", false, "close")
+	close_b2.custom_minimum_size = Vector2(40, 36)
+	close_b2.tooltip_text = "Закрыть (H)"
+	close_b2.pressed.connect(_toggle_panel)
+
+	var scroll := ScrollContainer.new()
+	panel_scroll = scroll
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pv.add_child(scroll)
+	panel_box = VBoxContainer.new()
+	panel_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(panel_box)
+	var foot := HBoxContainer.new()
+	pv.add_child(foot)
+	var save_b := _btn(foot, "Сохранить", false, "save")
+	save_b.pressed.connect(_on_save_btn)
+	var reset_b := _btn(foot, "Сбросить игру", false, "trash")
+	reset_b.pressed.connect(_on_reset_btn)
+	var close_b := _btn(foot, "Скрыть окно (H)")
+	close_b.pressed.connect(_toggle_panel)
+	# нижний док — главный навигатор GUI
+	var dock := PanelContainer.new()
+	dock.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dock.offset_left = -352
+	dock.offset_right = 352
+	dock.offset_top = -78
+	dock.offset_bottom = -10
+	dock.add_theme_stylebox_override("panel", _style(Color(0.08, 0.09, 0.11, 0.94), COL_AMBER))
+	layer.add_child(dock)
+	var dock_row := HBoxContainer.new()
+	dock_row.add_theme_constant_override("separation", 6)
+	dock.add_child(dock_row)
+	var tab_defs := [["shop", "Серверы", "server"], ["racks", "Стойки", "rack"], ["lab", "Обучен.", "brain"], ["models", "Модели", "box"], ["research", "Наука", "flask"], ["orders", "Заказы", "cart"]]
+	for d in tab_defs:
+		var b := _btn(dock_row, d[1], false, d[2])
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(106, 54)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_on_tab.bind(d[0]))
+		b.mouse_entered.connect(_dock_hover.bind(b, true))
+		b.mouse_exited.connect(_dock_hover.bind(b, false))
+		tab_buttons[d[0]] = b
+	panel_open = false
+
+func _toggle_panel() -> void:
+	if panel_open:
+		_close_window()
+	else:
+		_show_window()
+		_rebuild_panel()
+		if mode == "walk":
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _show_window() -> void:
+	panel_open = true
+	panel_root.visible = true
+	backdrop.visible = true
+	panel_root.pivot_offset = panel_root.size * 0.5
+	backdrop.modulate.a = 0.0
+	panel_root.modulate.a = 0.0
+	panel_root.scale = Vector2(0.92, 0.92)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(backdrop, "modulate:a", 1.0, 0.18)
+	tw.tween_property(panel_root, "modulate:a", 1.0, 0.18)
+	tw.tween_property(panel_root, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _close_window() -> void:
+	if not panel_open:
+		return
+	panel_open = false
+	panel_root.pivot_offset = panel_root.size * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(backdrop, "modulate:a", 0.0, 0.15)
+	tw.tween_property(panel_root, "modulate:a", 0.0, 0.15)
+	tw.tween_property(panel_root, "scale", Vector2(0.94, 0.94), 0.15)
+	tw.chain().tween_callback(_on_window_hidden)
+	if mode == "walk":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_window_hidden() -> void:
+	panel_root.visible = false
+	backdrop.visible = false
+
+func _on_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			_close_window()
+
+func _dock_hover(b: Button, on: bool) -> void:
+	b.pivot_offset = b.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(b, "scale", Vector2(1.08, 1.08) if on else Vector2.ONE, 0.12)
+
+func _on_tab(tab: String) -> void:
+	sel_tab = tab
+	if panel_open:
+		_rebuild_panel()
+	else:
+		_show_window()
+		_rebuild_panel()
+
+func _on_save_btn() -> void:
+	_save_game()
+	log_line("Сохранено.", "#9dc46a")
+
+func _on_reset_btn() -> void:
+	# в Godot без модалок: двойной сброс — сразу, с логом
+	money = 12000.0
+	rp = 0
+	slots = 6
+	power_cap = 14.0
+	servers = [{"type": "gpu1", "temp": 34.0}, {"type": "cpu", "temp": 31.0}]
+	models = []
+	research = {}
+	contracts = []
+	training = {}
+	next_contract_at = game_time + 25.0
+	log_line("Новая игра. Гараж, две стойки и $12 000. Удачи, оператор.", "#ffcf87")
+	_save_game()
+	_sync_all_slots()
+	_refresh_top()
+	_rebuild_panel()
+	_update_train_ui()
+
+func _card(title: String, desc: String, stats: String, icon_name := "") -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color(0.15, 0.17, 0.19)))
+	panel_box.add_child(p)
+	var outer := HBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	p.add_child(outer)
+	if icon_name != "":
+		var tr := TextureRect.new()
+		var itex := _icon(icon_name)
+		if itex:
+			tr.texture = itex
+			tr.custom_minimum_size = Vector2(48, 48)
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			outer.add_child(tr)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_child(v)
+	_lbl(v, title, 15, Color(0.95, 0.92, 0.85))
+	if desc != "":
+		_lbl(v, desc, 12.5, Color(0.62, 0.68, 0.73), true)
+	if stats != "":
+		_lbl(v, stats, 12.5, COL_TEAL, true)
+	return v
+
+func _rebuild_panel() -> void:
+	for k in tab_buttons:
+		tab_buttons[k].set_pressed_no_signal(k == sel_tab)
+	if lbl_panel_title:
+		var titles := {"shop": "СЕРВЕРЫ — покупка и конструктор", "racks": "СТОЙКИ — установка и разгон", "lab": "ОБУЧЕНИЕ — собери свою нейронку", "models": "МОДЕЛИ — деплой, продажа, дообучение", "research": "НАУКА — дерево исследований и команда", "orders": "ЗАКАЗЫ КЛИЕНТОВ"}
+		lbl_panel_title.text = titles.get(sel_tab, "")
+	for c in panel_box.get_children():
+		panel_box.remove_child(c)
+		c.queue_free()
+	chart = null
+	lab_est_lbl = null
+	var a := agg()
+	match sel_tab:
+		"shop":
+			_panel_shop(a)
+		"racks":
+			_panel_racks()
+		"lab":
+			_panel_lab(a)
+		"models":
+			_panel_models()
+		"research":
+			_panel_research()
+		_:
+			_panel_orders()
+
+func _section(title: String) -> void:
+	var h := HBoxContainer.new()
+	panel_box.add_child(h)
+	var l := _lbl(h, title, 14, COL_AMBER)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sep := HSeparator.new()
+	panel_box.add_child(sep)
+
+func _panel_shop(a: Dictionary) -> void:
+	_lbl(panel_box, "Установлено: %d/%d · свободно мощности: %.1f кВт · на складе: %d" % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used)), _storage_list().size()], 13, Color(0.7, 0.75, 0.8), true)
+	_section("ГОТОВЫЕ СБОРКИ (на склад)")
+	for key in SERVER_TYPES:
+		var t: Dictionary = SERVER_TYPES[key]
+		var pc := _preset_custom(key)
+		var n_in := 0
+		var n_st := 0
+		for srv in servers:
+			if str(srv.get("type", "")) == key:
+				if int(srv.get("rack", -1)) >= 0:
+					n_in += 1
+				else:
+					n_st += 1
+		var locked: bool = t.has("req") and not research.has(t.req)
+		var stats := "%d TFLOPS · %.1f кВт · RAM %d ГБ" % [int(pc.gpu_tf), float(pc.power_used), int(pc.ram_gb)]
+		if float(pc.cool_bonus) > 0.0:
+			stats += " · охлаждение +%d" % int(pc.cool_bonus)
+		if float(pc.gen_kw) > 0.0:
+			stats += " · линия +%d кВт" % int(pc.gen_kw)
+		var title := str(t.name)
+		if n_in + n_st > 0:
+			title += "  · в стойках %d · на складе %d" % [n_in, n_st]
+		var preset_icon: String = {"gpu": "chip", "data": "cpu", "store": "db", "cool": "snow", "power": "bolt", "net": "net", "cpu": "server"}.get(str(pc.get("tag", "cpu")), "server")
+		var v := _card(title, t.desc + ("\n" + t.req_text if locked else ""), stats, preset_icon)
+		var b := _btn(v, "Купить на склад — %s" % fmt_money(int(t.cost)), true, "cart")
+		b.disabled = money < float(t.cost) or locked
+		b.pressed.connect(_on_buy.bind(key))
+	_section("КОНСТРУКТОР СЕРВЕРА")
+	_lbl(panel_box, "Собери свою машину под задачу. Всё купленное падает на склад.", 12.5, Color(0.62, 0.68, 0.73), true)
+	_lbl(panel_box, "GPU:", 13, COL_AMBER)
+	var ob_gpu := OptionButton.new()
+	var keys_gpu: Array = []
+	for k in GPU_OPTS:
+		var locked_gpu: bool = GPU_OPTS[k].has("req") and not research.has(str(GPU_OPTS[k].req))
+		ob_gpu.add_item(("%s (закрыто)" % GPU_OPTS[k].name) if locked_gpu else GPU_OPTS[k].name)
+		ob_gpu.set_item_disabled(keys_gpu.size(), locked_gpu)
+		keys_gpu.append(k)
+		if k == sel_gpu:
+			ob_gpu.selected = keys_gpu.size() - 1
+	ob_gpu.item_selected.connect(func(idx: int) -> void: sel_gpu = keys_gpu[idx]; _rebuild_panel())
+	panel_box.add_child(ob_gpu)
+	_lbl(panel_box, "CPU:", 13, COL_AMBER)
+	var ob_cpu := OptionButton.new()
+	var keys_cpu: Array = []
+	for k in CPU_OPTS:
+		var locked_cpu: bool = CPU_OPTS[k].has("req") and not research.has(str(CPU_OPTS[k].req))
+		ob_cpu.add_item(("%s (закрыто)" % CPU_OPTS[k].name) if locked_cpu else CPU_OPTS[k].name)
+		ob_cpu.set_item_disabled(keys_cpu.size(), locked_cpu)
+		keys_cpu.append(k)
+		if k == sel_cpu:
+			ob_cpu.selected = keys_cpu.size() - 1
+	ob_cpu.item_selected.connect(func(idx: int) -> void: sel_cpu = keys_cpu[idx]; _rebuild_panel())
+	panel_box.add_child(ob_cpu)
+	_lbl(panel_box, "RAM:", 13, COL_AMBER)
+	var ob_ram := OptionButton.new()
+	var keys_ram: Array = []
+	for k in RAM_OPTS:
+		var locked_ram: bool = RAM_OPTS[k].has("req") and not research.has(str(RAM_OPTS[k].req))
+		ob_ram.add_item(("%s (закрыто)" % RAM_OPTS[k].name) if locked_ram else RAM_OPTS[k].name)
+		ob_ram.set_item_disabled(keys_ram.size(), locked_ram)
+		keys_ram.append(k)
+		if k == sel_ram:
+			ob_ram.selected = keys_ram.size() - 1
+	ob_ram.item_selected.connect(func(idx: int) -> void: sel_ram = keys_ram[idx]; _rebuild_panel())
+	panel_box.add_child(ob_ram)
+	_lbl(panel_box, "NVMe:", 13, COL_AMBER)
+	var ob_nvme := OptionButton.new()
+	var keys_nvme: Array = []
+	for k in NVME_OPTS:
+		var locked_nvme: bool = NVME_OPTS[k].has("req") and not research.has(str(NVME_OPTS[k].req))
+		ob_nvme.add_item(("%s (закрыто)" % NVME_OPTS[k].name) if locked_nvme else NVME_OPTS[k].name)
+		ob_nvme.set_item_disabled(keys_nvme.size(), locked_nvme)
+		keys_nvme.append(k)
+		if k == sel_nvme:
+			ob_nvme.selected = keys_nvme.size() - 1
+	ob_nvme.item_selected.connect(func(idx: int) -> void: sel_nvme = keys_nvme[idx]; _rebuild_panel())
+	panel_box.add_child(ob_nvme)
+	_lbl(panel_box, "Охлаждение:", 13, COL_AMBER)
+	var ob_cool := OptionButton.new()
+	var keys_cool: Array = []
+	for k in COOL_OPTS:
+		var locked_cool: bool = COOL_OPTS[k].has("req") and not research.has(str(COOL_OPTS[k].req))
+		ob_cool.add_item(("%s (закрыто)" % COOL_OPTS[k].name) if locked_cool else COOL_OPTS[k].name)
+		ob_cool.set_item_disabled(keys_cool.size(), locked_cool)
+		keys_cool.append(k)
+		if k == sel_cool:
+			ob_cool.selected = keys_cool.size() - 1
+	ob_cool.item_selected.connect(func(idx: int) -> void: sel_cool = keys_cool[idx]; _rebuild_panel())
+	panel_box.add_child(ob_cool)
+	_lbl(panel_box, "Сеть:", 13, COL_AMBER)
+	var ob_net := OptionButton.new()
+	var keys_net: Array = []
+	for k in NET_OPTS:
+		var locked_net: bool = NET_OPTS[k].has("req") and not research.has(str(NET_OPTS[k].req))
+		ob_net.add_item(("%s (закрыто)" % NET_OPTS[k].name) if locked_net else NET_OPTS[k].name)
+		ob_net.set_item_disabled(keys_net.size(), locked_net)
+		keys_net.append(k)
+		if k == sel_net:
+			ob_net.selected = keys_net.size() - 1
+	ob_net.item_selected.connect(func(idx: int) -> void: sel_net = keys_net[idx]; _rebuild_panel())
+	panel_box.add_child(ob_net)
+	_lbl(panel_box, "Питание зала:", 13, COL_AMBER)
+	var ob_psu := OptionButton.new()
+	var keys_psu: Array = []
+	for k in PSU_OPTS:
+		var locked_psu: bool = PSU_OPTS[k].has("req") and not research.has(str(PSU_OPTS[k].req))
+		ob_psu.add_item(("%s (закрыто)" % PSU_OPTS[k].name) if locked_psu else PSU_OPTS[k].name)
+		ob_psu.set_item_disabled(keys_psu.size(), locked_psu)
+		keys_psu.append(k)
+		if k == sel_psu:
+			ob_psu.selected = keys_psu.size() - 1
+	ob_psu.item_selected.connect(func(idx: int) -> void: sel_psu = keys_psu[idx]; _rebuild_panel())
+	panel_box.add_child(ob_psu)
+	_lbl(panel_box, _builder_stats_text(), 13, COL_TEAL, true)
+	var bc := _builder_custom()
+	var bb := _btn(panel_box, "Собрать «%s» — %s" % [_builder_name(), fmt_money(int(bc.cost))], true, "wrench")
+	bb.disabled = money < int(bc.cost) or _builder_locked() != ""
+	bb.pressed.connect(_on_build_custom)
+	_section("СКЛАД — НЕ УСТАНОВЛЕНО")
+	var storage := _storage_list()
+	if storage.is_empty():
+		_lbl(panel_box, "Склад пуст. Купи готовую сборку или собери в конструкторе выше, затем поставь в стойку.", 13, Color(0.62, 0.68, 0.73), true)
+	else:
+		for srv in storage:
+			var c: Dictionary = srv.get("custom", {})
+			var st := "%d TFLOPS · %.1f кВт · RAM %d ГБ · ядер %d" % [int(c.get("gpu_tf", 0)), float(c.get("power_used", 0.0)), int(c.get("ram_gb", 0)), int(c.get("cores", 0))]
+			var v2 := _card(str(srv.name), "", st, "server")
+			var row := HBoxContainer.new()
+			v2.add_child(row)
+			var ib := _btn(row, "Поставить в стойку", true, "rack")
+			ib.pressed.connect(_install_first_free.bind(int(srv.id)))
+			var refund := int(int(c.get("cost", 600)) * 0.5)
+			var sb := _btn(row, "Продать +%s" % fmt_money(refund))
+			sb.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
+	_section("ЗАЛ")
+	var lvl := int((slots - 6) / 4)
+	var cost := int(round(4000.0 * pow(1.65, float(lvl))))
+	var v3 := _card("Расширить зал · +4 слота", "Сейчас вместимость: %d серверов. Слоты видны во вкладке «Стойки»." % slots, "")
+	var b2 := _btn(v3, "Расширить — %s" % fmt_money(cost), true, "layers")
+	b2.disabled = money < cost or slots >= 108
+	if slots >= 108:
+		b2.text = "Зал на максимуме (108)"
+	b2.pressed.connect(_on_expand.bind(cost))
+
+func _panel_racks() -> void:
+	var a := agg()
+	_lbl(panel_box, "Установлено %d/%d · свободно мощности %.1f кВт. Клик по стойке в 3D открывает её здесь. Сервер без установки на складе не работает." % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used))], 13, Color(0.7, 0.75, 0.8), true)
+	var storage := _storage_list()
+	var first_empty := -1
+	for r0 in range(18):
+		var any0 := false
+		for s0 in range(6):
+			if not _server_at(r0, s0).is_empty():
+				any0 = true
+		if not any0 and first_empty < 0:
+			first_empty = r0
+	var skipped := 0
+	for r in range(18):
+		var has_any := false
+		for s_idx in range(6):
+			if not _server_at(r, s_idx).is_empty():
+				has_any = true
+		if not has_any and r != first_empty:
+			skipped += 1
+			continue
+		var marker := "  ▼ ВЫБРАНА" if r == focus_rack else ""
+		var v := _card("СТОЙКА R-%d%s" % [r + 1, marker], "", "", "rack")
+		for s_idx in range(6):
+			var srv := _server_at(r, s_idx)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 4)
+			v.add_child(row)
+			if srv.is_empty():
+				var el := _lbl(row, "Слот %d — пусто" % (s_idx + 1), 13, Color(0.5, 0.55, 0.6))
+				el.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				if not storage.is_empty():
+					var ob := OptionButton.new()
+					ob.custom_minimum_size = Vector2(150, 0)
+					for cand in storage:
+						ob.add_item(str(cand.name))
+						ob.set_item_metadata(ob.item_count - 1, int(cand.id))
+					row.add_child(ob)
+					var ib := _btn(row, "Поставить")
+					ib.pressed.connect(_on_install_slot.bind(r, s_idx, ob))
+			else:
+				var c: Dictionary = srv.get("custom", {})
+				var sl := _lbl(row, "%d. %s · %.0f°C · OC %d%%" % [s_idx + 1, str(srv.name), float(srv.temp), int(float(srv.get("oc", 0.0)) * 100.0)], 13, Color(0.88, 0.9, 0.92))
+				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var row2 := HBoxContainer.new()
+				row2.add_theme_constant_override("separation", 4)
+				v.add_child(row2)
+				var ocb := _btn(row2, "OC %d%% ▸" % int(float(srv.get("oc", 0.0)) * 100.0))
+				ocb.pressed.connect(_on_oc_cycle.bind(int(srv.id)))
+				var un := _btn(row2, "Снять")
+				un.pressed.connect(_on_uninstall.bind(int(srv.id)))
+				var sellb := _btn(row2, "Продать +%s" % fmt_money(int(int(c.get("cost", 600)) * 0.5)))
+				sellb.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
+
+	if skipped > 0:
+		_lbl(panel_box, "Пустых стоек не показано: %d — появятся при установке серверов." % skipped, 12, Color(0.55, 0.6, 0.66), true)
+
+func _on_oc_cycle(sid: int) -> void:
+	var srv := _find_server(sid)
+	if srv.is_empty():
+		return
+	var cur := clampf(float(srv.get("oc", 0.0)), 0.0, 0.3)
+	var nxt := cur + 0.1
+	if nxt > 0.31:
+		nxt = 0.0
+	if nxt > cur:
+		var a := agg()
+		var gain := float(srv.custom.power_used) * (nxt - cur) * 0.8
+		if float(a.power_used) + gain > float(a.power_cap):
+			log_line("Разгон не входит в лимит мощности", "#ff6b57")
+			return
+	srv["oc"] = nxt
+	log_line("%s: разгон %d%%" % [srv.name, int(nxt * 100.0)])
+	_after_action()
+
+func _panel_lab(a: Dictionary) -> void:
+	_lbl(panel_box, "Собери и обучи модель на своём кластере. Больше эпох — умнее, но дольше.", 12.5, Color(0.65, 0.7, 0.75), true)
+	_lbl(panel_box, "Задача:", 13, COL_AMBER)
+	var type_ob := OptionButton.new()
+	var type_keys: Array = []
+	for k in MODEL_TYPES:
+		type_ob.add_item(MODEL_TYPES[k].name)
+		type_keys.append(k)
+		if k == sel_type:
+			type_ob.selected = type_keys.size() - 1
+	type_ob.item_selected.connect(func(idx: int) -> void: sel_type = type_keys[idx]; _update_lab_estimate())
+	panel_box.add_child(type_ob)
+	_lbl(panel_box, "Размер модели:", 13, COL_AMBER)
+	var size_ob := OptionButton.new()
+	var size_keys: Array = []
+	for k in SIZES:
+		var locked: bool = SIZES[k].has("req") and not research.has(SIZES[k].req)
+		size_ob.add_item(("%s (закрыто)" % SIZES[k].label) if locked else SIZES[k].label)
+		size_keys.append(k)
+		if k == sel_size:
+			size_ob.selected = size_keys.size() - 1
+	size_ob.item_selected.connect(func(idx: int) -> void: sel_size = size_keys[idx]; _update_lab_estimate())
+	panel_box.add_child(size_ob)
+	_lbl(panel_box, "Датасет:", 13, COL_AMBER)
+	var data_ob := OptionButton.new()
+	var data_keys: Array = []
+	for k in DATASETS:
+		data_ob.add_item("%s — качество %d%%" % [DATASETS[k].name, int(DATASETS[k].q * 100.0)])
+		data_keys.append(k)
+		if k == sel_data:
+			data_ob.selected = data_keys.size() - 1
+	data_ob.item_selected.connect(func(idx: int) -> void: sel_data = data_keys[idx]; _update_lab_estimate())
+	panel_box.add_child(data_ob)
+	_lbl(panel_box, "Архитектура:", 13, COL_AMBER)
+	var arch_ob := OptionButton.new()
+	var arch_keys: Array = []
+	for k in ARCHS:
+		var alocked: bool = str(ARCHS[k].get("req", "")) != "" and not research.has(str(ARCHS[k].req))
+		arch_ob.add_item(("%s (нужно исследование)" % ARCHS[k].name) if alocked else ARCHS[k].name)
+		arch_ob.set_item_disabled(arch_keys.size(), alocked)
+		arch_keys.append(k)
+		if k == sel_arch:
+			arch_ob.selected = arch_keys.size() - 1
+	arch_ob.item_selected.connect(func(idx: int) -> void: sel_arch = arch_keys[idx]; _update_lab_estimate())
+	panel_box.add_child(arch_ob)
+	_lbl(panel_box, "Скорость обучения (LR):", 13, COL_AMBER)
+	var lr_ob := OptionButton.new()
+	var lr_keys: Array = []
+	for k in LR_OPTS:
+		lr_ob.add_item(LR_OPTS[k].name)
+		lr_keys.append(k)
+		if k == sel_lr:
+			lr_ob.selected = lr_keys.size() - 1
+	lr_ob.item_selected.connect(func(idx: int) -> void: sel_lr = lr_keys[idx]; _update_lab_estimate())
+	panel_box.add_child(lr_ob)
+	_lbl(panel_box, "Размер батча:", 13, COL_AMBER)
+	var bt_ob := OptionButton.new()
+	var bt_keys: Array = []
+	for k in BATCH_OPTS:
+		bt_ob.add_item(BATCH_OPTS[k].name)
+		bt_keys.append(k)
+		if k == sel_batch:
+			bt_ob.selected = bt_keys.size() - 1
+	bt_ob.item_selected.connect(func(idx: int) -> void: sel_batch = bt_keys[idx]; _update_lab_estimate())
+	panel_box.add_child(bt_ob)
+	var er := HBoxContainer.new()
+	panel_box.add_child(er)
+	_lbl(er, "Эпохи:", 13, COL_AMBER)
+	epoch_val_lbl = _lbl(er, str(sel_epochs), 13, Color(1.0, 0.82, 0.53))
+	var slider := HSlider.new()
+	slider.min_value = 1
+	slider.max_value = 8
+	slider.step = 1
+	slider.value = sel_epochs
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(func(v: float) -> void:
+		sel_epochs = int(v)
+		if epoch_val_lbl:
+			epoch_val_lbl.text = str(sel_epochs)
+		_update_lab_estimate())
+	panel_box.add_child(slider)
+	chart = Chart.new()
+	chart.custom_minimum_size = Vector2(0, 120)
+	panel_box.add_child(chart)
+	lab_est_lbl = _lbl(panel_box, "", 13, COL_TEAL, true)
+	var v := _card("Запуск", "", "")
+	var b := _btn(v, "Обучить модель", true, "play")
+	b.name = "start_btn"
+	b.pressed.connect(_on_start_train)
+	_update_lab_estimate()
+	_sync_chart()
+
+func _panel_models() -> void:
+	if models.is_empty():
+		_lbl(panel_box, "Моделей пока нет.\nОбучи первую во вкладке «Обучение»: Nano, курируемый датасет, 2–3 эпохи.", 14, Color(0.65, 0.7, 0.75), true)
+		return
+	for m in models:
+		var st := "качество %.1f%%" % float(m.score)
+		if m.status == "deployed":
+			st += "  ·  $%.1f/сек  ·  пользователей: %d  ·  заработано %s" % [model_income(m), int(m.users), fmt_money(int(m.earned))]
+		var model_icon: String = {"chat": "chat", "code": "code", "image": "image", "voice": "voice", "analyst": "chart"}.get(str(m.type), "box")
+		var v := _card("%s — %s" % [m.name, MODEL_TYPES[m.type].name], "%s · %s · эпох: %d · %s" % [SIZES[m.size].label, ARCHS.get(str(m.get("arch", "transformer")), ARCHS["transformer"]).name, int(m.epochs), "В ПРОДАКШНЕ" if m.status == "deployed" else "ГОТОВА"], st, model_icon)
+		var meter := ProgressBar.new()
+		meter.min_value = 0.0
+		meter.max_value = 100.0
+		meter.value = float(m.score)
+		meter.show_percentage = false
+		meter.custom_minimum_size = Vector2(0, 12)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.85, 0.35, 0.25).lerp(Color(0.5, 0.8, 0.35), clampf(float(m.score) / 100.0, 0.0, 1.0))
+		fill.set_corner_radius_all(3)
+		var bgst := StyleBoxFlat.new()
+		bgst.bg_color = Color(0.08, 0.09, 0.1)
+		bgst.set_corner_radius_all(3)
+		meter.add_theme_stylebox_override("fill", fill)
+		meter.add_theme_stylebox_override("background", bgst)
+		v.add_child(meter)
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		if m.status == "ready":
+			var b := _btn(row, "Деплой", true, "rocket")
+			b.pressed.connect(_on_deploy.bind(int(m.id)))
+		var ft_cost := int(float(SIZES[m.size].build) * 0.25) + 400
+		var ftb := _btn(row, "Дообучить · %s" % fmt_money(ft_cost), false, "wrench")
+		ftb.pressed.connect(_on_finetune.bind(int(m.id)))
+		var sell := _btn(row, "Продать за %s" % fmt_money(sell_price(m)), false, "coin")
+		sell.pressed.connect(_on_sell.bind(int(m.id)))
+		var del := _btn(row, "Удалить")
+		del.pressed.connect(_on_delete_model.bind(int(m.id)))
+
+func _research_depth(key: String) -> int:
+	var d := 0
+	var cur := key
+	var guard := 0
+	while guard < 12:
+		var r: Dictionary = RESEARCH.get(cur, {})
+		var rq := str(r.get("req", ""))
+		if rq == "":
+			break
+		cur = rq
+		d += 1
+		guard += 1
+	return d
+
+func _role_count(role: String) -> int:
+	var n := 0
+	for w in workers:
+		if w.role == role:
+			n += 1
+	return n
+
+func _hire_cost(role: String) -> int:
+	return int(float(WORKER_ROLES[role].base_cost) * pow(1.8, float(_role_count(role))))
+
+func _on_hire(role: String) -> void:
+	var cost := _hire_cost(role)
+	if money < cost:
+		log_line("Не хватает на найм: %s" % fmt_money(cost), "#ff6b57")
+		return
+	money -= cost
+	workers.append({"id": uid_counter, "role": role, "level": 1, "xp": 0})
+	uid_counter += 1
+	log_line("Нанят: %s (−%s, зарплата $%.2f/сек)" % [WORKER_ROLES[role].name, fmt_money(cost), 0.12], "#9dc46a")
+	toast("Нанят: " + str(WORKER_ROLES[role].name))
+	_after_action()
+
+func _on_fire(wid: int) -> void:
+	var before := workers.size()
+	workers = workers.filter(func(w: Dictionary) -> bool: return int(w.id) != wid)
+	if workers.size() < before:
+		log_line("Сотрудник уволен")
+		_after_action()
+
+func _grant_xp(roles: Array) -> void:
+	for w in workers:
+		if not roles.has(str(w.role)):
+			continue
+		w.xp = int(w.xp) + 1
+		while int(w.level) < 5 and int(w.xp) >= 3 * int(w.level):
+			w.xp = int(w.xp) - 3 * int(w.level)
+			w.level = int(w.level) + 1
+			log_line("%s повысился до Lv%d" % [WORKER_ROLES[str(w.role)].name, int(w.level)], "#ffcf87")
+			toast("%s → Lv%d" % [WORKER_ROLES[str(w.role)].name, int(w.level)])
+
+func _panel_research() -> void:
+	_lbl(panel_box, "Очки исследований: %d (обученные модели, заказы, сотрудники)" % rp, 13, COL_AMBER, true)
+	for branch in BRANCHES:
+		_section(BRANCHES[branch])
+		for key in RESEARCH:
+			var r: Dictionary = RESEARCH[key]
+			if str(r.get("branch", "")) != branch:
+				continue
+			var req := str(r.get("req", ""))
+			var req_ok: bool = req == "" or research.has(req)
+			var owned: bool = research.has(key)
+			var depth := _research_depth(key)
+			var indent := ""
+			for di in depth:
+				indent += "    "
+			var desc := str(r.desc)
+			if not req_ok:
+				desc += "\nТребуется: " + str(RESEARCH[req].name)
+			var stats := "изучено" if owned else ("доступно" if req_ok else "заблокировано")
+			var branch_icon: String = {"compute": "chip", "efficiency": "bolt", "arch": "brain", "data": "db", "commerce": "coin"}.get(branch, "flask")
+			var v := _card(indent + str(r.name), desc, stats, branch_icon)
+			var b := _btn(v, "Изучено" if owned else "Изучить — %d очк." % int(r.cost), req_ok and not owned and rp >= int(r.cost))
+			b.disabled = owned or not req_ok or rp < int(r.cost)
+			b.pressed.connect(_on_research.bind(key))
+	_section("КОМАНДА · зарплаты $%.2f/сек" % _salary_total())
+	for role in WORKER_ROLES:
+		var rd: Dictionary = WORKER_ROLES[role]
+		var cnt := _role_count(role)
+		var lv := _role_levels(role)
+		var v2 := _card("%s — в штате %d (сумма уровней %d)" % [rd.name, cnt, lv], str(rd.desc), "найм: %s" % fmt_money(_hire_cost(role)))
+		var hb := _btn(v2, "Нанять · %s" % fmt_money(_hire_cost(role)), true, "users")
+		hb.disabled = money < _hire_cost(role)
+		hb.pressed.connect(_on_hire.bind(role))
+	if not workers.is_empty():
+		_section("СОТРУДНИКИ")
+		for w in workers:
+			var role_name: String = WORKER_ROLES[str(w.role)].name
+			var need := 3 * int(w.level)
+			var v3 := _card("%s · Lv%d" % [role_name, int(w.level)], "опыт %d/%d · зарплата $%.2f/сек" % [int(w.xp), need, 0.12 * float(w.level)], "")
+			var fb := _btn(v3, "Уволить")
+			fb.pressed.connect(_on_fire.bind(int(w.id)))
+
+func _panel_orders() -> void:
+	if contracts.is_empty():
+		_lbl(panel_box, "Заказов пока нет. Первый придёт через ~25 секунд после старта.", 14, Color(0.65, 0.7, 0.75), true)
+		return
+	for c in contracts:
+		var v := _card(c.client, "Нужна модель: %s (%s), качество ≥ %d%%" % [MODEL_TYPES[c.type].name, SIZES[c.size].label, int(c.min_score)], "награда %s · +2 очка исслед." % fmt_money(int(c.reward)))
+		var b := _btn(v, "Выполнен" if c.done else "Выполнить — %s" % fmt_money(int(c.reward)))
+		b.disabled = bool(c.done)
+		b.pressed.connect(_on_claim.bind(int(c.id)))
+
+func _update_lab_estimate() -> void:
+	if lab_est_lbl == null:
+		return
+	var a := agg()
+	var size: Dictionary = SIZES[sel_size]
+	var data: Dictionary = DATASETS[sel_data]
+	var archd: Dictionary = ARCHS[sel_arch]
+	var build_cost := int(size.build) + int(data.cost)
+	if sel_data == "synth" and research.has("synth_gen"):
+		build_cost -= int(int(data.cost) * 0.3)
+	var work := float(size.work) * float(data.mult) * (0.55 + float(sel_epochs) * 0.35) * float(archd.work)
+	var spd := train_speed(a) * float(LR_OPTS[sel_lr].speed) * float(BATCH_OPTS[sel_batch].speed)
+	var secs := work / spd if spd > 0.0 else -1.0
+	var sec_str := "нет GPU!" if secs < 0.0 else "~%d сек" % int(ceil(secs))
+	var ram_req := int(RAM_REQ.get(sel_size, 0))
+	var ram_ok := float(a.ram) >= float(ram_req)
+	lab_est_lbl.text = "Стоимость: %s · время: %s · RAM: %d/%d ГБ %s · архитектура: %s" % [fmt_money(build_cost), sec_str, int(a.ram), ram_req, "OK" if ram_ok else "НЕ ХВАТАЕТ", archd.name]
+	var start_btn := panel_box.find_child("start_btn", true, false)
+	if start_btn:
+		var arch_locked: bool = str(archd.get("req", "")) != "" and not research.has(str(archd.req))
+		(start_btn as Button).disabled = not training.is_empty() or money < build_cost or float(a.tflops) <= 0.0 or not ram_ok or arch_locked
+		(start_btn as Button).text = "Обучение уже идёт…" if not training.is_empty() else "Обучить модель за %s" % fmt_money(build_cost)
+
+func _sync_chart() -> void:
+	if chart == null or training.is_empty():
+		return
+	var pts: Array = training.get("history", [])
+	chart.pts = pts
+	chart.queue_redraw()
+
+# ============ ЛОГИКА ============
+func agg() -> Dictionary:
+	var a := {"tflops": 0.0, "power_used": 0.0, "heat": 0.0, "cool": 6.0, "gpu": 0, "data_cores": 0.0, "ram": 0.0, "nvme_tb": 0.0, "net_bonus": 0.0, "tpu": false, "power_cap": float(power_cap)}
+	for srv in servers:
+		if int(srv.get("rack", -1)) < 0:
+			continue
+		var c: Dictionary = srv.get("custom", {})
+		if c.is_empty():
+			continue
+		var oc := clampf(float(srv.get("oc", 0.0)), 0.0, 0.3)
+		a.tflops += float(c.get("gpu_tf", 0.0)) * (1.0 + oc)
+		a.power_used += _server_power(srv)
+		a.heat += float(c.get("gpu_heat", 0.0)) * (1.0 + oc * 1.2) * float(c.get("heat_mult", 1.0)) + float(c.get("cores", 0)) / 128.0 * 0.2
+		a.cool += float(c.get("cool_bonus", 0.0))
+		a.data_cores += float(c.get("cores", 0))
+		a.ram += float(c.get("ram_gb", 0))
+		a.nvme_tb += float(c.get("nvme_tb", 0))
+		a.net_bonus += float(c.get("net_bonus", 0.0))
+		a.power_cap += float(c.get("gen_kw", 0.0))
+		if float(c.get("gpu_tf", 0.0)) >= 100.0:
+			a.gpu += 1
+		if str(c.get("gpu_kind", "")) == "tpu":
+			a.tpu = true
+	if research.has("quant"):
+		a.power_used *= 0.8
+	if research.has("fp8"):
+		a.power_used *= 0.85
+	return a
+
+func _server_power(srv: Dictionary) -> float:
+	var c: Dictionary = srv.get("custom", {})
+	var oc := clampf(float(srv.get("oc", 0.0)), 0.0, 0.3)
+	return float(c.get("power_used", 0.0)) * (1.0 + oc * 0.8)
+
+func _role_levels(role: String) -> int:
+	var total := 0
+	for w in workers:
+		if w.role == role:
+			total += int(w.level)
+	return total
+
+func _salary_total() -> float:
+	var total := 0.0
+	for w in workers:
+		total += 0.12 * float(w.level)
+	return total
+
+func hall_temp(a: Dictionary) -> float:
+	var load := 1.0 if not training.is_empty() else 0.18
+	var target := 30.0 + float(a.heat) * 7.0 * load - (float(a.cool) - 6.0) * 0.55 + ambient_hot
+	if research.has("autotune"):
+		target -= 6.0
+	if research.has("liquid_ops"):
+		target -= 4.0
+	target -= 1.5 * float(_role_levels("devops"))
+	return clampf(target, 22.0, 125.0)
+
+func train_speed(a: Dictionary) -> float:
+	if float(a.tflops) <= 0.0:
+		return 0.0
+	var v := float(a.tflops) / 95.0
+	v *= 1.0 + float(a.data_cores) / 128.0 * 0.20
+	v *= 1.0 + minf(0.60, float(a.net_bonus))
+	if research.has("attention"):
+		v *= 1.25
+	if research.has("distributed") and int(a.gpu) >= 3:
+		v *= 1.30
+	if research.has("tpu_fabric") and bool(a.tpu):
+		v *= 1.30
+	v *= 1.0 + 0.08 * float(_role_levels("ml"))
+	return v
+
+func model_income(m: Dictionary) -> float:
+	var arch_mm: Dictionary = ARCHS.get(str(m.get("arch", "transformer")), ARCHS["transformer"])
+	var v := sqrt(float(SIZES[m.size].b)) * pow(float(m.score) / 50.0, 2.0) * 2.1 * float(MODEL_TYPES[m.type].price) * float(arch_mm.income)
+	if research.has("quant"):
+		v *= 1.15
+	if research.has("fp8"):
+		v *= 1.1
+	if research.has("pricing"):
+		v *= 1.25
+	if research.has("moe") and not str(m.get("arch", "transformer")) in ["moe", "diffusion", "agi"]:
+		v *= 1.8
+	v *= 1.0 + 0.06 * float(_role_levels("sales"))
+	return v
+
+func sell_price(m: Dictionary) -> int:
+	return int(model_income(m) * 620.0 + float(SIZES[m.size].build) * 0.4)
+
+func net_worth() -> float:
+	var w := money
+	for srv in servers:
+		w += float(srv.get("custom", {}).get("cost", 0)) * 0.55
+	for m in models:
+		w += model_income(m) * 420.0
+	return w
+
+func fmt_money(n: int) -> String:
+	var s := str(abs(n))
+	var out := ""
+	var cnt := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		cnt += 1
+		if cnt % 3 == 0 and i > 0:
+			out = " " + out
+	return ("-$" if n < 0 else "$") + out
+
+func _after_action() -> void:
+	_save_game()
+	_sync_all_slots()
+	_refresh_top()
+	_rebuild_panel()
+	_update_train_ui()
+
+func _preset_name(key: String) -> String:
+	return str(SERVER_TYPES.get(key, {}).get("name", key))
+
+func _preset_custom(key: String) -> Dictionary:
+	match key:
+		"gpu1":
+			return {"gpu_tf": 330.0, "gpu_power": 2.6, "gpu_heat": 1.0, "gpu_kind": "gpu", "cores": 16, "ram_gb": 512, "nvme_tb": 2, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.0, "gen_kw": 0.0, "power_used": 2.6, "cost": 4500, "tag": "gpu"}
+		"gpu2":
+			return {"gpu_tf": 1650.0, "gpu_power": 8.5, "gpu_heat": 1.5, "gpu_kind": "gpu", "cores": 64, "ram_gb": 2048, "nvme_tb": 8, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.05, "gen_kw": 0.0, "power_used": 8.5, "cost": 26000, "tag": "gpu"}
+		"gpu3":
+			return {"gpu_tf": 4400.0, "gpu_power": 15.0, "gpu_heat": 1.25, "gpu_kind": "tpu", "cores": 32, "ram_gb": 4096, "nvme_tb": 8, "heat_mult": 0.8, "cool_bonus": 0.0, "net_bonus": 0.15, "gen_kw": 0.0, "power_used": 15.0, "cost": 95000, "tag": "gpu"}
+		"cpu":
+			return {"gpu_tf": 25.0, "gpu_power": 0.9, "gpu_heat": 0.25, "gpu_kind": "cpu", "cores": 128, "ram_gb": 1024, "nvme_tb": 4, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.0, "gen_kw": 0.0, "power_used": 0.9, "cost": 1900, "tag": "data"}
+		"store":
+			return {"gpu_tf": 0.0, "gpu_power": 0.0, "gpu_heat": 0.05, "gpu_kind": "cpu", "cores": 16, "ram_gb": 256, "nvme_tb": 64, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.0, "gen_kw": 0.0, "power_used": 0.6, "cost": 3200, "tag": "store"}
+		"cool":
+			return {"gpu_tf": 0.0, "gpu_power": 0.0, "gpu_heat": 0.0, "gpu_kind": "cpu", "cores": 8, "ram_gb": 128, "nvme_tb": 0, "heat_mult": 1.0, "cool_bonus": 14.0, "net_bonus": 0.0, "gen_kw": 0.0, "power_used": 1.3, "cost": 2400, "tag": "cool"}
+		"gen":
+			return {"gpu_tf": 0.0, "gpu_power": 0.0, "gpu_heat": 0.0, "gpu_kind": "cpu", "cores": 4, "ram_gb": 128, "nvme_tb": 0, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.0, "gen_kw": 10.0, "power_used": 0.2, "cost": 5200, "tag": "power"}
+		"net":
+			return {"gpu_tf": 0.0, "gpu_power": 0.0, "gpu_heat": 0.05, "gpu_kind": "cpu", "cores": 16, "ram_gb": 256, "nvme_tb": 0, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.15, "gen_kw": 0.0, "power_used": 0.7, "cost": 7200, "tag": "net"}
+	return {"gpu_tf": 0.0, "gpu_power": 0.0, "gpu_heat": 0.0, "gpu_kind": "cpu", "cores": 8, "ram_gb": 128, "nvme_tb": 0, "heat_mult": 1.0, "cool_bonus": 0.0, "net_bonus": 0.0, "gen_kw": 0.0, "power_used": 0.3, "cost": 600, "tag": "cpu"}
+
+func _new_server(custom: Dictionary, nm: String, ptype := "") -> Dictionary:
+	var srv := {"id": uid_counter, "type": ptype, "temp": 25.0, "name": nm, "custom": custom, "oc": 0.0, "rack": -1, "slot": -1}
+	uid_counter += 1
+	return srv
+
+func _server_from_preset(key: String) -> Dictionary:
+	return _new_server(_preset_custom(key), _preset_name(key), key)
+
+func _builder_custom() -> Dictionary:
+	var g: Dictionary = GPU_OPTS[sel_gpu]
+	var cpu: Dictionary = CPU_OPTS[sel_cpu]
+	var ram: Dictionary = RAM_OPTS[sel_ram]
+	var nv: Dictionary = NVME_OPTS[sel_nvme]
+	var cool: Dictionary = COOL_OPTS[sel_cool]
+	var net: Dictionary = NET_OPTS[sel_net]
+	var psu: Dictionary = PSU_OPTS[sel_psu]
+	var cost := 600 + int(g.cost) + int(cpu.cost) + int(ram.cost) + int(nv.cost) + int(cool.cost) + int(net.cost) + int(psu.cost)
+	var power_used := float(g.power) + float(cpu.power) + float(ram.power) + float(nv.power) + float(cool.power) + float(net.power) + 0.2
+	var tag := "cpu"
+	if float(g.tf) >= 100.0:
+		tag = "gpu"
+	elif int(cpu.cores) >= 64:
+		tag = "data"
+	elif int(nv.tb) >= 8:
+		tag = "store"
+	elif float(cool.cool_bonus) > 0.0:
+		tag = "cool"
+	elif float(net.bonus) > 0.1:
+		tag = "net"
+	return {"gpu_tf": float(g.tf), "gpu_power": float(g.power), "gpu_heat": float(g.heat), "gpu_kind": str(g.kind),
+		"cores": int(cpu.cores), "ram_gb": int(ram.gb), "nvme_tb": int(nv.tb), "heat_mult": float(cool.heat_mult),
+		"cool_bonus": float(cool.cool_bonus), "net_bonus": float(net.bonus), "gen_kw": float(psu.kw),
+		"power_used": power_used, "cost": cost, "tag": tag}
+
+func _builder_name() -> String:
+	return "%s · %dC · %dGB" % [GPU_OPTS[sel_gpu].short, int(CPU_OPTS[sel_cpu].cores), int(RAM_OPTS[sel_ram].gb)]
+
+func _builder_locked() -> String:
+	for opt in [GPU_OPTS[sel_gpu], COOL_OPTS[sel_cool]]:
+		if opt.has("req") and not research.has(str(opt.req)):
+			return str(opt.get("req_text", "требуется исследование: " + str(RESEARCH.get(str(opt.req), {}).get("name", opt.req))))
+	return ""
+
+func _builder_stats_text() -> String:
+	var c := _builder_custom()
+	var txt := "%d TFLOPS · %.1f кВт · тепло %.2f · RAM %d GB · NVMe %d ТБ · ядер %d" % [int(c.gpu_tf), float(c.power_used), float(c.gpu_heat) * float(c.heat_mult), int(c.ram_gb), int(c.nvme_tb), int(c.cores)]
+	if float(c.cool_bonus) > 0.0:
+		txt += " · охлаждение +%d" % int(c.cool_bonus)
+	if float(c.gen_kw) > 0.0:
+		txt += " · линия +%d кВт" % int(c.gen_kw)
+	txt += "\nСтоимость: %s" % fmt_money(int(c.cost))
+	var locked := _builder_locked()
+	if locked != "":
+		txt += "\nЗакрыто: " + locked
+	return txt
+
+func _find_server(sid: int) -> Dictionary:
+	for srv in servers:
+		if int(srv.get("id", -999)) == sid:
+			return srv
+	return {}
+
+func _server_at(rack: int, slot: int) -> Dictionary:
+	for srv in servers:
+		if int(srv.get("rack", -1)) == rack and int(srv.get("slot", -1)) == slot:
+			return srv
+	return {}
+
+func _installed_count() -> int:
+	var n := 0
+	for srv in servers:
+		if int(srv.get("rack", -1)) >= 0:
+			n += 1
+	return n
+
+func _storage_list() -> Array:
+	var out: Array = []
+	for srv in servers:
+		if int(srv.get("rack", -1)) < 0:
+			out.append(srv)
+	return out
+
+func _can_install(srv: Dictionary, rack: int, slot: int) -> String:
+	if not _server_at(rack, slot).is_empty():
+		return "слот занят"
+	if _installed_count() >= slots:
+		return "зал полон — расширь его во вкладке «Серверы»"
+	var a := agg()
+	var c: Dictionary = srv.get("custom", {})
+	var cap := float(a.power_cap) + float(c.get("gen_kw", 0.0))
+	if float(a.power_used) + _server_power(srv) > cap:
+		return "не хватает мощности: поставь генератор/линию +кВт"
+	return ""
+
+func _install_server(sid: int, rack: int, slot: int) -> bool:
+	var srv := _find_server(sid)
+	if srv.is_empty():
+		return false
+	var err := _can_install(srv, rack, slot)
+	if err != "":
+		log_line(err, "#ff6b57")
+		toast(err)
+		return false
+	srv["rack"] = rack
+	srv["slot"] = slot
+	log_line("%s установлен в R-%d · слот %d" % [srv.name, rack + 1, slot + 1], "#9dc46a")
+	toast("%s → R-%d" % [srv.name, rack + 1])
+	return true
+
+func _install_first_free(sid: int) -> void:
+	var srv := _find_server(sid)
+	if srv.is_empty():
+		return
+	for rack in range(18):
+		for slot in range(6):
+			if _can_install(srv, rack, slot) == "":
+				if _install_server(sid, rack, slot):
+					_after_action()
+				return
+	log_line("Не удалось поставить %s: нет свободных слотов или мощности" % srv.name, "#ff6b57")
+	toast("Нет места/мощности")
+
+func _on_install_slot(rack: int, slot: int, ob: OptionButton) -> void:
+	var sid := int(ob.get_selected_metadata())
+	if _install_server(sid, rack, slot):
+		_after_action()
+
+func _on_uninstall(sid: int) -> void:
+	var srv := _find_server(sid)
+	if srv.is_empty():
+		return
+	srv["rack"] = -1
+	srv["slot"] = -1
+	log_line("%s снят в склад" % srv.name)
+	_after_action()
+
+func _on_oc(sid: int, delta: float) -> void:
+	var srv := _find_server(sid)
+	if srv.is_empty():
+		return
+	var old_oc := clampf(float(srv.get("oc", 0.0)), 0.0, 0.3)
+	var new_oc := clampf(old_oc + delta, 0.0, 0.3)
+	if new_oc <= old_oc:
+		srv["oc"] = new_oc
+		_after_action()
+		return
+	var a := agg()
+	var gain := float(srv.custom.power_used) * (new_oc - old_oc) * 0.8
+	if float(a.power_used) + gain > float(a.power_cap):
+		log_line("Разгон не входит в лимит мощности", "#ff6b57")
+		return
+	srv["oc"] = new_oc
+	log_line("%s: разгон %d%%" % [srv.name, int(new_oc * 100.0)])
+	_after_action()
+
+func _sell_server_by_id(sid: int) -> void:
+	var idx := -1
+	for i in servers.size():
+		if int(servers[i].get("id", -999)) == sid:
+			idx = i
+	if idx < 0:
+		return
+	var srv: Dictionary = servers[idx]
+	var c: Dictionary = srv.get("custom", {})
+	var refund := int(int(c.get("cost", 600)) * 0.5)
+	if not training.is_empty() and int(srv.get("rack", -1)) >= 0 and float(c.get("gpu_tf", 0.0)) >= 100.0:
+		var gn := 0
+		for other in servers:
+			if int(other.get("rack", -1)) >= 0 and float(other.custom.get("gpu_tf", 0.0)) >= 100.0:
+				gn += 1
+		if gn <= 1:
+			log_line("Нельзя продать единственный GPU во время обучения", "#ff6b57")
+			return
+	servers.remove_at(idx)
+	money += refund
+	log_line("%s продан (+%s)" % [srv.name, fmt_money(refund)], "#ffcf87")
+	toast("Продано: " + str(srv.name))
+	_after_action()
+
+func _on_sell_server(key: String) -> void:
+	var sid := -1
+	for srv in servers:
+		if str(srv.get("type", "")) == key:
+			sid = int(srv.get("id", -1))
+	if sid >= 0:
+		_sell_server_by_id(sid)
+
+func _on_buy(key: String) -> void:
+	var t: Dictionary = SERVER_TYPES[key]
+	if t.has("req") and not research.has(t.req):
+		log_line(t.req_text, "#ff6b57")
+		return
+	if money < float(t.cost):
+		log_line("Не хватает денег: нужно %s" % fmt_money(int(t.cost)), "#ff6b57")
+		return
+	money -= float(t.cost)
+	var srv := _server_from_preset(key)
+	servers.append(srv)
+	log_line("%s → на склад (−%s). Поставь его во вкладке «Стойки»." % [srv.name, fmt_money(int(t.cost))], "#ffcf87")
+	toast("На складе: " + str(srv.name))
+	_after_action()
+
+func _on_build_custom() -> void:
+	var locked := _builder_locked()
+	if locked != "":
+		log_line("Опция закрыта: " + locked, "#ff6b57")
+		return
+	var c := _builder_custom()
+	if money < int(c.cost):
+		log_line("Не хватает денег: нужно %s" % fmt_money(int(c.cost)), "#ff6b57")
+		return
+	money -= int(c.cost)
+	var srv := _new_server(c, _builder_name())
+	servers.append(srv)
+	log_line("Собран %s → на склад (−%s)" % [srv.name, fmt_money(int(c.cost))], "#ffcf87")
+	toast("Собран: " + str(srv.name))
+	_after_action()
+
+func _normalize_servers() -> void:
+	var placed := 0
+	var legacy_gen := 0
+	for srv in servers:
+		if not srv.has("custom"):
+			srv["custom"] = _preset_custom(str(srv.get("type", "")))
+			if str(srv.get("type", "")) == "gen":
+				legacy_gen += 1
+		if not srv.has("id"):
+			srv["id"] = uid_counter
+			uid_counter += 1
+		if not srv.has("name"):
+			srv["name"] = _preset_name(str(srv.get("type", "")))
+		if not srv.has("oc"):
+			srv["oc"] = 0.0
+		if not srv.has("rack"):
+			srv["rack"] = placed / 6
+			srv["slot"] = placed % 6
+			placed += 1
+	if legacy_gen > 0:
+		power_cap = maxf(14.0, power_cap - 10.0 * float(legacy_gen))
+
+func _on_expand(cost: int) -> void:
+	if money < cost:
+		log_line("Не хватает денег: нужно %s" % fmt_money(cost), "#ff6b57")
+		return
+	money -= cost
+	slots += 4
+	log_line("Зал расширен: теперь %d слотов (−%s)" % [slots, fmt_money(cost)], "#ffcf87")
+	toast("Зал расширен: +4 слота")
+	_after_action()
+
+func _gen_name(type: String) -> String:
+	var pre: String = {"chat": "Orator", "code": "Coder", "image": "Dreamer", "voice": "Echo", "analyst": "Lens"}.get(type, "Net")
+	return "%s-%d%c" % [pre, randi_range(100, 999), 65 + randi_range(0, 25)]
+
+func _on_start_train() -> void:
+	if not training.is_empty():
+		log_line("Обучение уже идёт — один job на кластер.", "#ff6b57")
+		return
+	var size: Dictionary = SIZES[sel_size]
+	if size.has("req") and not research.has(size.req):
+		log_line(size.req_text, "#ff6b57")
+		return
+	var archd: Dictionary = ARCHS[sel_arch]
+	if str(archd.get("req", "")) != "" and not research.has(str(archd.req)):
+		log_line("Архитектура закрыта: нужно исследование «%s»" % RESEARCH[str(archd.req)].name, "#ff6b57")
+		return
+	var a := agg()
+	if float(a.tflops) <= 0.0:
+		log_line("Нет GPU! Соберь или купи GPU-сервер и поставь в стойку.", "#ff6b57")
+		return
+	if float(a.ram) < float(RAM_REQ.get(sel_size, 0)):
+		log_line("Не хватает RAM для размера %s: нужно %d ГБ, установлено %d ГБ" % [SIZES[sel_size].label, int(RAM_REQ[sel_size]), int(a.ram)], "#ff6b57")
+		return
+	var data: Dictionary = DATASETS[sel_data]
+	var build_cost := int(size.build) + int(data.cost)
+	if sel_data == "synth" and research.has("synth_gen"):
+		build_cost -= int(int(data.cost) * 0.3)
+	if money < build_cost:
+		log_line("Не хватает на сборку и датасет: %s" % fmt_money(build_cost), "#ff6b57")
+		return
+	money -= build_cost
+	var work := float(size.work) * float(data.mult) * (0.55 + float(sel_epochs) * 0.35)
+	training = {
+		"id": uid_counter, "type": sel_type, "size": sel_size, "data": sel_data, "epochs": sel_epochs,
+		"name": _gen_name(sel_type), "work": work, "done": 0.0, "quality": float(data.q),
+		"history": [], "elapsed": 0.0, "hist_acc": 0.0, "finetune": false, "arch": sel_arch, "qmult": float(LR_OPTS[sel_lr].q) * float(BATCH_OPTS[sel_batch].q), "lr_speed": float(LR_OPTS[sel_lr].speed) * float(BATCH_OPTS[sel_batch].speed),
+	}
+	uid_counter += 1
+	log_line("Старт обучения: %s (%s, %s, эпох %d)" % [training.name, MODEL_TYPES[sel_type].name, size.label, sel_epochs], "#6fd3c0")
+	toast("Обучение: " + str(training.name))
+	_after_action()
+
+func _cancel_train() -> void:
+	if training.is_empty():
+		return
+	log_line("Обучение %s отменено. Прогресс потерян." % training.name, "#ff6b57")
+	training = {}
+	_after_action()
+
+func _finish_training() -> void:
+	var tr := training
+	if bool(tr.get("finetune", false)):
+		var fm := _find_model(int(tr.get("model_id", -1)))
+		if not fm.is_empty():
+			var gain := randf_range(2.0, 5.0) * (0.5 + (100.0 - float(fm.score)) / 40.0)
+			fm.score = minf(99.0, float(fm.score) + gain)
+			rp += 2
+			log_line("Дообучение готово: %s · качество %.1f%% (+2 очк.)" % [fm.name, float(fm.score)], "#9dc46a")
+			toast("%s дообучен" % fm.name)
+		training = {}
+		_after_action()
+		return
+	var a := agg()
+	var score := float(tr.quality) * 100.0 * (0.65 + 0.35 * (1.0 - exp(-float(tr.epochs) * 0.9)))
+	score *= 1.0 + minf(0.28, float(a.nvme_tb) / 8.0 * 0.04)
+	score *= float(tr.get("qmult", 1.0))
+	score *= float(ARCHS.get(str(tr.get("arch", "transformer")), ARCHS["transformer"]).quality)
+	if research.has("lora"):
+		score *= 1.06
+	if research.has("data_pipe"):
+		score *= 1.04
+	score *= 1.0 + 0.01 * float(_role_levels("ml")) + 0.015 * float(_role_levels("data"))
+	score = clampf(score + randf_range(-3.0, 3.0), 5.0, 99.0)
+	var model := {
+		"id": int(tr.id), "name": tr.name, "type": tr.type, "size": tr.size, "data": tr.data,
+		"arch": str(tr.get("arch", "transformer")), "epochs": int(tr.epochs), "score": round(score * 10.0) / 10.0, "status": "ready",
+		"users": 0.0, "earned": 0.0,
+	}
+	models.insert(0, model)
+	var gain := maxi(1, int(round(score / 18.0)))
+	rp += gain
+	_grant_xp(["ml", "data"])
+	log_line("Готово! %s: качество %.1f%% · +%d очк. исследований" % [model.name, score, gain], "#9dc46a")
+	toast("%s готов: %.1f%%" % [model.name, score])
+	training = {}
+	_after_action()
+
+func _on_finetune(id: int) -> void:
+	var m := _find_model(id)
+	if m.is_empty():
+		return
+	if not training.is_empty():
+		log_line("Обучение уже идёт — одно job на кластер.", "#ff6b57")
+		return
+	var cost := int(float(SIZES[m.size].build) * 0.25) + 400
+	if money < cost:
+		log_line("Не хватает на дообучение: %s" % fmt_money(cost), "#ff6b57")
+		return
+	money -= cost
+	var sz: Dictionary = SIZES[m.size]
+	var work := float(sz.work) * float(DATASETS[m.data].mult) * 0.3
+	training = {"id": uid_counter, "type": m.type, "size": m.size, "data": m.data, "epochs": int(m.epochs),
+		"name": str(m.name) + " · дообучение", "work": work, "done": 0.0,
+		"quality": clampf(float(m.score) / 100.0 + 0.1, 0.0, 0.99), "history": [], "elapsed": 0.0,
+		"hist_acc": float(m.score), "finetune": true, "model_id": id}
+	uid_counter += 1
+	log_line("Дообучение %s за %s" % [m.name, fmt_money(cost)], "#6fd3c0")
+	toast("Дообучение: " + str(m.name))
+	_after_action()
+
+func _find_model(id: int) -> Dictionary:
+	for m in models:
+		if int(m.id) == id:
+			return m
+	return {}
+
+func _on_deploy(id: int) -> void:
+	var m := _find_model(id)
+	if m.is_empty():
+		return
+	m.status = "deployed"
+	_grant_xp(["sales"])
+	log_line("%s задеплоен в продакшн — пошли пользователи" % m.name, "#9dc46a")
+	toast(str(m.name) + " в проде")
+	_after_action()
+
+func _on_sell(id: int) -> void:
+	var idx := -1
+	for i in models.size():
+		if int(models[i].id) == id:
+			idx = i
+	if idx < 0:
+		return
+	var m: Dictionary = models[idx]
+	var price := sell_price(m)
+	money += price
+	log_line("%s продан целиком за %s" % [m.name, fmt_money(price)], "#ffcf87")
+	toast("Продано за " + fmt_money(price))
+	models.remove_at(idx)
+	_after_action()
+
+func _on_delete_model(id: int) -> void:
+	models = models.filter(func(m: Dictionary) -> bool: return int(m.id) != id)
+	_after_action()
+
+func _on_research(key: String) -> void:
+	var r: Dictionary = RESEARCH[key]
+	var req := str(r.get("req", ""))
+	if req != "" and not research.has(req):
+		log_line("Сначала изучи «%s»" % RESEARCH[req].name, "#ff6b57")
+		return
+	if research.has(key) or rp < int(r.cost):
+		return
+	rp -= int(r.cost)
+	research[key] = true
+	log_line("Исследование завершено: %s" % r.name, "#ffcf87")
+	toast(str(r.name))
+	_after_action()
+
+func _new_contract() -> void:
+	var types: Array = MODEL_TYPES.keys()
+	var type: String = types[randi_range(0, types.size() - 1)]
+	var sizes: Array = []
+	for k in SIZES:
+		if not SIZES[k].has("req") or research.has(SIZES[k].req):
+			sizes.append(k)
+	var size: String = sizes[randi_range(0, sizes.size() - 1)]
+	var min_score := randi_range(55, 89)
+	var reward := int((float(int(SIZES[size].build) * 14) / 10.0 + float(min_score * 220) * randf_range(0.9, 1.4)) * (1.5 if research.has("enterprise") else 1.0))
+	var clients := ["Финтех «Рога и копыта»", "Ритейл «МаркетПлейс»", "Медстартап «Пульс»", "Логистика «Вектор»", "Медиа «Шум»"]
+	contracts.insert(0, {"id": uid_counter, "type": type, "size": size, "min_score": min_score, "reward": reward, "done": false, "client": clients[randi_range(0, clients.size() - 1)]})
+	uid_counter += 1
+	if contracts.size() > 6:
+		contracts.resize(6)
+	log_line("Новый заказ от %s — вкладка «Заказы»" % contracts[0].client, "#ffcf87")
+	if sel_tab == "orders":
+		_rebuild_panel()
+
+func _on_claim(id: int) -> void:
+	for c in contracts:
+		if int(c.id) != id or bool(c.done):
+			continue
+		var ok := false
+		for m in models:
+			if m.type == c.type and float(m.score) >= float(c.min_score):
+				ok = true
+		if not ok:
+			log_line("Нужна модель «%s» с качеством ≥ %d%%" % [MODEL_TYPES[c.type].name, int(c.min_score)], "#ff6b57")
+			return
+		c.done = true
+		money += float(c.reward)
+		rp += 2
+		_grant_xp(["sales", "devops"])
+		log_line("Заказ выполнен: +%s и +2 очк. исследований" % fmt_money(int(c.reward)), "#ffcf87")
+		toast("Заказ выполнен +%s" % fmt_money(int(c.reward)))
+		_after_action()
+		return
+
+func _tick_logic(dt: float) -> void:
+	game_time += dt
+	var a := agg()
+	if game_time >= hot_until:
+		ambient_hot = 0.0
+	# доход с моделей
+	for m in models:
+		if m.status != "deployed":
+			continue
+		var inc := model_income(m)
+		var cap_users := 200.0 + float(m.score) * 180.0 + float(SIZES[m.size].b) * 40.0
+		m.users = minf(cap_users, float(m.users) + (2.0 + float(m.score) / 6.0) * dt * (0.5 + float(m.users) / 300.0) * (1.5 if research.has("viral") else 1.0))
+		var got := inc * (0.3 + minf(1.0, float(m.users) / maxf(50.0, cap_users * 0.4)))
+		money += got
+		m.earned = float(m.earned) + got
+	# электричество
+	money -= float(a.power_used) * 0.16 * dt
+	money -= _salary_total() * dt
+	# обучение
+	if not training.is_empty():
+		var tr := training
+		tr.elapsed = float(tr.elapsed) + dt
+		var sp := train_speed(a) * float(tr.get("lr_speed", 1.0))
+		var tnow := hall_temp(a)
+		if tnow > 92.0:
+			sp *= 0.45
+		if tnow > 108.0 and randf() < 0.02 * maxf(0.25, 1.0 - 0.12 * float(_role_levels("devops"))):
+			tr.done = maxf(0.0, float(tr.done) - float(tr.work) * 0.2)
+			log_line("ПЕРЕГРЕВ! %.0f°C — обучение откатилось на 20%%. Поставь чиллер!" % tnow, "#ff6b57")
+		tr.done = float(tr.done) + sp * dt
+		var p := clampf(float(tr.done) / float(tr.work), 0.0, 1.0)
+		var loss := 2.9 * exp(-3.1 * p) + 0.06 + randf() * 0.02
+		var acc := float(tr.quality) * 100.0 * (1.0 - exp(-2.9 * p)) * (1.0 + minf(0.28, float(a.nvme_tb) / 8.0 * 0.04))
+		if bool(tr.get("finetune", false)):
+			var bs := float(tr.get("base_score", 0.0))
+			if bs <= 0.0:
+				var fm0 := _find_model(int(tr.get("model_id", -1)))
+				bs = float(fm0.get("score", 0.0)) if not fm0.is_empty() else 0.0
+				tr["base_score"] = bs
+			acc = bs + (float(tr.quality) * 100.0 - bs) * (1.0 - exp(-2.2 * p))
+		tr.hist_acc = acc
+		tr.last_loss = loss
+		var hist: Array = tr.history
+		var tickn := int(tr.get("tickn", 0)) + 1
+		tr.tickn = tickn
+		if tickn % 3 == 0 or p >= 1.0:
+			hist.append(Vector3(p, clampf(loss / 3.2, 0.0, 1.0), clampf(acc / 100.0, 0.0, 1.0)))
+		if hist.size() > 200:
+			hist.remove_at(0)
+		tr.history = hist
+		training = tr
+		_sync_chart()
+		if float(tr.done) >= float(tr.work):
+			_finish_training()
+			return
+	# температуры
+	var ht := hall_temp(a)
+	for srv in servers:
+		if int(srv.get("rack", -1)) < 0:
+			srv.temp = clampf(float(srv.temp) + (25.0 - float(srv.temp)) * 0.05, 20.0, 60.0)
+			continue
+		var cst: Dictionary = srv.get("custom", {})
+		var ocf := clampf(float(srv.get("oc", 0.0)), 0.0, 0.3)
+		var heat_v := float(cst.get("gpu_heat", 0.0)) * (1.0 + ocf * 1.2) * float(cst.get("heat_mult", 1.0))
+		var drift := (ht + heat_v * 6.0 - float(srv.temp)) * 0.04
+		srv.temp = clampf(float(srv.temp) + drift + randf_range(-0.3, 0.3), 20.0, 130.0)
+	# случайные события (~раз в 42 сек)
+	if randf() < dt / 42.0:
+		var roll := randf()
+		if roll < 0.25:
+			ambient_hot = 9.0
+			hot_until = game_time + 45.0
+			log_line("Жара на улице: +9°C к залу на ~45 сек. Чиллеры напряглись.", "#ff6b57")
+		elif roll < 0.5:
+			var bonus := randi_range(200, 1000)
+			money += bonus
+			log_line("Грант от технопарка: +%s" % fmt_money(bonus), "#ffcf87")
+		elif roll < 0.72:
+			var fine := int(minf(money * 0.03, 300.0))
+			if fine > 0:
+				money -= fine
+				log_line("Штраф за пиковое потребление: −%s" % fmt_money(fine), "#ff6b57")
+		elif roll < 0.86:
+			rp += 1
+			log_line("Инженер вычитал статью по оптимизации — +1 очк. исследований", "#9dc46a")
+		elif randf() < 0.5:
+			for m in models:
+				if m.status == "deployed":
+					var cap_u := 200.0 + float(m.score) * 180.0 + float(SIZES[m.size].b) * 40.0
+					m.users = minf(cap_u, float(m.users) + cap_u * 0.15)
+			log_line("Вирусный ролик: +15% пользователей у моделей в проде", "#ffcf87")
+		else:
+			ambient_hot = 6.0
+			hot_until = game_time + 20.0
+			log_line("Сбой чиллера: в зале жарче на ~20 сек", "#ff6b57")
+	if game_time >= next_contract_at:
+		_new_contract()
+		next_contract_at = game_time + randf_range(50.0, 90.0)
+
+# ============ ВИЗУАЛ / ОБНОВЛЕНИЕ ============
+func log_line(msg: String, color := "") -> void:
+	var stamp := Time.get_time_string_from_system()
+	var line := "[%s] %s" % [stamp, msg]
+	if color != "":
+		line = "[color=%s]%s[/color]" % [color, line]
+	logs.append(line)
+	if logs.size() > 40:
+		logs.remove_at(0)
+	if log_rt:
+		log_rt.text = "\n".join(logs)
+		log_rt.scroll_following = true
+
+func _sync_all_slots() -> void:
+	var pos2srv := {}
+	for srv in servers:
+		if int(srv.get("rack", -1)) >= 0:
+			pos2srv[int(srv.rack) * 6 + int(srv.slot)] = srv
+	for i in slot_unit_nodes.size():
+		var unit: Node3D = slot_unit_nodes[i]
+		var srv: Dictionary = pos2srv.get(i, {})
+		var filled := not srv.is_empty()
+		unit.visible = filled
+		if i < slot_plates.size():
+			(slot_plates[i] as Node3D).visible = not filled
+		if not filled:
+			continue
+		var c: Dictionary = srv.get("custom", {})
+		var fm: StandardMaterial3D = slot_face_mats[i]
+		if fm:
+			var base := Color(0.45, 0.5, 0.56)
+			match str(c.get("tag", "cpu")):
+				"gpu":
+					base = Color(0.5, 0.42, 0.3) if str(c.get("gpu_kind", "")) == "tpu" else Color(0.36, 0.42, 0.5)
+				"data":
+					base = Color(0.34, 0.5, 0.5)
+				"cool":
+					base = Color(0.55, 0.6, 0.62)
+				"power":
+					base = Color(0.58, 0.48, 0.3)
+				"net":
+					base = Color(0.44, 0.44, 0.58)
+				"store":
+					base = Color(0.48, 0.4, 0.55)
+			var hot_f := clampf((float(srv.temp) - 35.0) / 65.0, 0.0, 1.0)
+			fm.albedo_color = base.lerp(Color(0.62, 0.3, 0.12), hot_f)
+			fm.emission_enabled = float(srv.temp) > 78.0
+			fm.emission = Color(1.0, 0.35, 0.1)
+			fm.emission_energy_multiplier = hot_f * 1.3
+		var leds: Array = slot_led_mats[i]
+		var bases: Array = slot_led_base[i]
+		for li in leds.size():
+			var lm: StandardMaterial3D = leds[li]
+			if lm == null:
+				continue
+			var col: Color = bases[li]
+			if li == 0 and not training.is_empty() and float(c.get("gpu_tf", 0.0)) >= 100.0:
+				col = COL_AMBER
+			lm.albedo_color = col
+			lm.emission = col
+			lm.emission_enabled = true
+			lm.emission_energy_multiplier = 2.4 if li < 2 else 0.15
+	_sync_props()
+
+func _blink_leds() -> void:
+	blink_on = not blink_on
+	for i in slot_led_mats.size():
+		var leds: Array = slot_led_mats[i]
+		for li in leds.size():
+			if li == 2:
+				continue
+			var lm: StandardMaterial3D = leds[li]
+			if lm == null:
+				continue
+			var phase := (i + li) % 3
+			lm.emission_energy_multiplier = 2.6 if (blink_on and phase != 2) else 0.35
+
+func _refresh_top() -> void:
+	if lbl_money == null:
+		return
+	var a := agg()
+	lbl_money.text = fmt_money(int(money))
+	lbl_tf.text = "%s TFLOPS" % fmt_money(int(a.tflops)).replace("$", "")
+	lbl_tf.add_theme_color_override("font_color", COL_TEAL)
+	lbl_power.text = "%.1f / %.0f кВт" % [float(a.power_used), float(a.power_cap)]
+	lbl_power.add_theme_color_override("font_color", Color(1, 0.42, 0.34) if float(a.power_used) > float(a.power_cap) - 2.0 else Color(0.85, 0.88, 0.9))
+	var ht := hall_temp(a)
+	lbl_temp.text = "зал %.0f°C" % ht
+	lbl_temp.add_theme_color_override("font_color", Color(1, 0.42, 0.34) if ht > 90.0 else Color(0.85, 0.88, 0.9))
+	var income := 0.0
+	for m in models:
+		if m.status == "deployed":
+			income += model_income(m)
+	lbl_income.text = "+$%.1f/сек" % income
+	lbl_income.add_theme_color_override("font_color", COL_GREEN)
+	lbl_rp.add_theme_color_override("font_color", COL_AMBER)
+	lbl_rp.text = "%d очк. исслед." % rp
+	var w := net_worth()
+	var cur := TIERS[0]
+	var nxt = null
+	for i in TIERS.size():
+		if w >= float(TIERS[i].at):
+			cur = TIERS[i]
+			nxt = TIERS[i + 1] if i + 1 < TIERS.size() else null
+	lbl_tier.text = "%s · состояние %s" % [cur.name, fmt_money(int(w))]
+	if nxt:
+		lbl_tier.text += " → след.: %s (%s)" % [nxt.name, fmt_money(int(float(nxt.at) - w))]
+		tier_fill.value = clampf((w - float(cur.at)) / (float(nxt.at) - float(cur.at)) * 100.0, 2.0, 100.0)
+	else:
+		tier_fill.value = 100.0
+	_update_wall(a, ht, income)
+
+func _update_wall(a: Dictionary, ht: float, income: float) -> void:
+	if wall_lbl == null:
+		return
+	var lines := ["CreateAI", "состояние %s · %.0f TFLOPS" % [fmt_money(int(net_worth())), float(a.tflops)]]
+	if not training.is_empty():
+		var tr := training
+		lines.append("%s: %.0f%% · loss %.2f · acc %.1f%%" % [tr.name, clampf(float(tr.done) / float(tr.work) * 100.0, 0, 100), float(tr.get("last_loss", 2.9)), float(tr.get("hist_acc", 0.0))])
+	else:
+		lines.append("зал %.0f°C · поток $%.1f/сек" % [ht, income])
+	wall_lbl.text = "\n".join(lines)
+
+func _update_train_ui() -> void:
+	if train_status_lbl == null:
+		return
+	var a := agg()
+	if training.is_empty():
+		var txt := "кластер простаивает" if int(a.gpu) > 0 else "нет GPU — купи узел"
+		train_status_lbl.text = txt
+		train_bar.value = 0
+		train_metrics_lbl.text = "loss — · accuracy — · скорость %.1f ед./сек (%d TFLOPS)" % [train_speed(a), int(a.tflops)]
+	else:
+		var tr := training
+		var p := clampf(float(tr.done) / float(tr.work), 0.0, 1.0)
+		train_bar.value = p * 100.0
+		var eta := int((float(tr.work) - float(tr.done)) / maxf(0.01, train_speed(a)))
+		train_status_lbl.text = "%s · %s · ~%d сек" % [tr.name, MODEL_TYPES[tr.type].name, eta]
+		var loss := 2.9 * exp(-3.1 * p) + 0.06
+		train_metrics_lbl.text = "loss %.3f · accuracy %.1f%% · скорость %.1f/сек · эпох %d" % [loss, float(tr.get("hist_acc", 0.0)), train_speed(a), int(tr.epochs)]
+
+# ============ ВВОД / КАМЕРА / ВЗАИМОДЕЙСТВИЕ ============
+func _physics_process(delta: float) -> void:
+	if mode != "walk" or panel_open:
+		return
+	var dir3 := Vector3.ZERO
+	dir3 += -player.global_transform.basis.z * ((1.0 if Input.is_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_key_pressed(KEY_S) else 0.0))
+	dir3 += player.global_transform.basis.x * ((1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0))
+	dir3.y = 0.0
+	if dir3.length() > 0.01:
+		dir3 = dir3.normalized()
+	var speed := 10.0 if Input.is_key_pressed(KEY_SHIFT) else 5.5
+	player.velocity.x = dir3.x * speed
+	player.velocity.z = dir3.z * speed
+	player.velocity.y -= 22.0 * delta
+	if player.is_on_floor() and Input.is_key_pressed(KEY_SPACE):
+		player.velocity.y = 7.5
+	player.move_and_slide()
+
+func _process(delta: float) -> void:
+	_update_drones(delta)
+	if toast_lbl and toast_lbl.visible:
+		var left := toast_until - game_time
+		if left <= 0.0:
+			toast_lbl.modulate.a = maxf(0.0, toast_lbl.modulate.a - delta * 1.8)
+			if toast_lbl.modulate.a <= 0.0:
+				toast_lbl.visible = false
+	tick_acc += delta
+	if tick_acc >= 0.1:
+		tick_acc = 0.0
+		_tick_logic(0.1)
+		_refresh_top()
+		_update_train_ui()
+		_sync_all_slots()
+		_blink_leds()
+		if sel_tab != "lab":
+			_rebuild_panel_soft()
+	if mode == "walk":
+		_update_prompt()
+
+var soft_counter := 0
+func _rebuild_panel_soft() -> void:
+	soft_counter += 1
+	if soft_counter % 10 != 0:
+		return
+	if not panel_open:
+		return
+	# не перестраивать, пока игрок листает список вниз (сбросит скролл)
+	if panel_scroll and panel_scroll.scroll_vertical > 2:
+		return
+	if sel_tab in ["shop", "research", "orders", "models"]:
+		_rebuild_panel()
+	# "racks" и "lab" не перестраиваем автоматически: сотни контролов и OptionButton-пикеры слотов
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).keycode
+		if k == KEY_F:
+			_toggle_mode()
+		elif k == KEY_H:
+			_toggle_panel()
+		elif k == KEY_E and mode == "walk" and not panel_open:
+			_try_interact_center()
+		elif k == KEY_ESCAPE:
+			if panel_open and mode == "walk":
+				_close_window()
+			elif mode == "walk":
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if event is InputEventMouseMotion and mode == "walk" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		player.rotation.y -= mm.relative.x * 0.0022
+		head.rotation.x = clampf(head.rotation.x - mm.relative.y * 0.0022, -1.4, 1.4)
+	if mode == "orbit":
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				dragging = mb.pressed
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+				orbit_dist = clampf(orbit_dist - 2.0, 7.0, 34.0)
+				_apply_orbit()
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+				orbit_dist = clampf(orbit_dist + 2.0, 7.0, 34.0)
+				_apply_orbit()
+		elif event is InputEventMouseMotion and dragging:
+			var mm2 := event as InputEventMouseMotion
+			orbit_yaw -= mm2.relative.x * 0.005
+			orbit_pitch = clampf(orbit_pitch + mm2.relative.y * 0.004, 0.18, 1.45)
+			_apply_orbit()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if mode == "orbit" and event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			_pick_at_screen(mb.position)
+
+func _toggle_mode() -> void:
+	if mode == "orbit":
+		mode = "walk"
+		walk_cam.current = true
+		orbit_cam.current = false
+		hint_lbl.text = "WASD — движение · мышь — обзор · Shift — бег · Space — прыжок · E — действие · F — орбита · H — окно"
+		if not panel_open:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		mode = "orbit"
+		orbit_cam.current = true
+		walk_cam.current = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_apply_orbit()
+		hint_lbl.text = "ЛКМ — выбрать стойку/терминал · колесо — зум · ПКМ+мышь — вращение · F — от первого лица · H — окно"
+		prompt_lbl.visible = mode == "walk" and prompt_lbl.text != ""
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [player.get_rid()]
+	q.collide_with_bodies = true
+	return space.intersect_ray(q)
+
+func _interactable_of(hit: Dictionary) -> String:
+	if hit.is_empty():
+		return ""
+	var col = hit.collider
+	if col is CollisionObject3D and (col as CollisionObject3D).has_meta("kind"):
+		return str((col as CollisionObject3D).get_meta("kind"))
+	return ""
+
+func _interactable_info(hit: Dictionary) -> Array:
+	if hit.is_empty():
+		return ["", -1]
+	var col = hit.collider
+	if col is CollisionObject3D and (col as CollisionObject3D).has_meta("kind"):
+		var co := col as CollisionObject3D
+		return [str(co.get_meta("kind")), int(co.get_meta("index", -1))]
+	return ["", -1]
+
+func _open_kind(kind: String, idx := -1) -> void:
+	match kind:
+		"rack":
+			sel_tab = "racks"
+			if idx >= 0:
+				focus_rack = idx
+		"shop":
+			sel_tab = "shop"
+		"lab":
+			sel_tab = "lab"
+		_:
+			return
+	_show_window()
+	_rebuild_panel()
+	if mode == "walk":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _try_interact_center() -> void:
+	var from := walk_cam.global_position
+	var to := from + -walk_cam.global_transform.basis.z * 4.5
+	var info := _interactable_info(_ray(from, to))
+	if str(info[0]) != "":
+		_open_kind(str(info[0]), int(info[1]))
+
+func _pick_at_screen(screen_pos: Vector2) -> void:
+	if panel_open and panel_root.get_global_rect().has_point(screen_pos):
+		return
+	var from := orbit_cam.project_ray_origin(screen_pos)
+	var to := from + orbit_cam.project_ray_normal(screen_pos) * 80.0
+	var info := _interactable_info(_ray(from, to))
+	if str(info[0]) != "":
+		_open_kind(str(info[0]), int(info[1]))
+
+func _update_prompt() -> void:
+	if mode != "walk" or panel_open:
+		prompt_lbl.visible = false
+		return
+	var from := walk_cam.global_position
+	var to := from + -walk_cam.global_transform.basis.z * 4.5
+	var kind := _interactable_of(_ray(from, to))
+	if kind == "":
+		prompt_lbl.visible = false
+	else:
+		prompt_lbl.text = "[ E ]  %s" % ("терминал обучения" if kind == "lab" else "стойка / магазин железа")
+		prompt_lbl.visible = true
+
+func _take_shot(path: String) -> void:
+	# --shot=<path>: служебный захват кадра для проверки (не влияет на сейв)
+	test_mode = true
+	if path.contains("tabracks"):
+		sel_tab = "racks"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("tabshop"):
+		sel_tab = "shop"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("tabnauka"):
+		sel_tab = "research"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("tablab"):
+		sel_tab = "lab"
+		_rebuild_panel()
+		_show_window()
+	if path.contains("walk"):
+		await get_tree().create_timer(0.6).timeout
+		_toggle_mode()
+		if path.contains("walkback"):
+			player.rotation.y = PI
+	await get_tree().create_timer(2.5).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img:
+		img.save_png(path)
+		print("[SHOT] saved ", path)
+	get_tree().quit()
+
+# ============ СЕЙВ / ТЕСТ ============
+func _save_game() -> void:
+	if test_mode:
+		return
+	var data := {
+		"money": money, "rp": rp, "slots": slots, "power_cap": power_cap,
+		"servers": servers, "models": models, "research": research, "contracts": contracts, "workers": workers,
+		"sel_tab": sel_tab, "sel_type": sel_type, "sel_size": sel_size, "sel_data": sel_data, "sel_epochs": sel_epochs,
+		"uid": uid_counter, "logs": logs,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+func _load_save() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d: Dictionary = parsed
+	money = float(d.get("money", money))
+	rp = int(d.get("rp", 0))
+	slots = int(d.get("slots", 6))
+	power_cap = float(d.get("power_cap", 14.0))
+	servers = d.get("servers", servers)
+	models = d.get("models", [])
+	research = d.get("research", {})
+	contracts = d.get("contracts", [])
+	workers = d.get("workers", [])
+	sel_tab = str(d.get("sel_tab", "shop"))
+	sel_type = str(d.get("sel_type", "chat"))
+	sel_size = str(d.get("sel_size", "nano"))
+	sel_data = str(d.get("sel_data", "wiki"))
+	sel_epochs = int(d.get("sel_epochs", 3))
+	uid_counter = int(d.get("uid", 1))
+	logs = d.get("logs", [])
+	if log_rt and not logs.is_empty():
+		log_rt.text = "\n".join(logs)
+	log_line("Прогресс загружен: серверов %d, моделей %d" % [servers.size(), models.size()], "#9dc46a")
+
+func _run_bench() -> void:
+	test_mode = true
+	await get_tree().create_timer(2.0).timeout
+	var t0 := Time.get_ticks_msec()
+	var f0 := Engine.get_process_frames()
+	await get_tree().create_timer(4.0).timeout
+	var dt := (Time.get_ticks_msec() - t0) / 1000.0
+	var fps := float(Engine.get_process_frames() - f0) / dt
+	print("[BENCH] fps=", snappedf(fps, 0.1), " res=", get_viewport().get_visible_rect().size)
+	get_tree().quit()
+
+func _run_test_sim() -> void:
+	test_mode = true
+	print("[TEST] start money=", int(money), " servers=", servers.size(), " tflops=", int(agg().tflops))
+	sel_type = "chat"
+	sel_size = "nano"
+	sel_data = "wiki"
+	sel_epochs = 1
+	_on_start_train()
+	var guard := 0
+	while training.is_empty() == false and guard < 600:
+		_tick_logic(0.1)
+		guard += 1
+	print("[TEST] after training: models=", models.size(), " score=", (models[0].score if models.size() > 0 else -1), " rp=", rp)
+	if models.size() > 0:
+		_on_deploy(int(models[0].id))
+		var m0: Dictionary = models[0]
+		for i in range(50):
+			_tick_logic(0.1)
+		print("[TEST] deployed income/s=", model_income(m0), " money=", int(money), " users=", int(m0.users))
+	_on_buy("cpu")
+	print("[TEST] after buy cpu: servers=", servers.size(), " money=", int(money))
+	if models.size() > 0:
+		var sc_before := float(models[0].score)
+		_on_finetune(int(models[0].id))
+		guard = 0
+		while not training.is_empty() and guard < 600:
+			_tick_logic(0.1)
+			guard += 1
+		print("[TEST] after finetune score=", models[0].score, " before=", sc_before)
+	_on_sell_server("cpu")
+	print("[TEST] after sell cpu servers=", servers.size(), " money=", int(money))
+	sel_gpu = "rtx4"
+	sel_cpu = "c64"
+	sel_ram = "r512"
+	sel_nvme = "nv2"
+	sel_cool = "air"
+	sel_net = "eth25"
+	sel_psu = "none"
+	money = maxf(money, 50000.0)
+	_on_build_custom()
+	var built_id := -1
+	for srv in servers:
+		if int(srv.get("rack", -1)) < 0:
+			built_id = int(srv.id)
+	slots = maxi(slots, _installed_count() + 2)
+	if built_id >= 0:
+		_install_first_free(built_id)
+	print("[TEST] custom built servers=", servers.size(), " installed=", _installed_count())
+	_on_hire("ml")
+	_on_hire("ml")
+	print("[TEST] workers=", workers.size(), " salary=", _salary_total(), " ml_lv=", _role_levels("ml"))
+	rp += 80
+	var bought := 0
+	for k in RESEARCH:
+		var before_rp := rp
+		_on_research(k)
+		if research.has(k):
+			bought += 1
+		if rp == before_rp and not research.has(k):
+			pass
+	print("[TEST] research bought in tree pass=", bought, " owned=", research.size())
+	print("[TEST] OK game_time=", game_time)
