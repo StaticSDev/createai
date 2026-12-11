@@ -180,7 +180,7 @@ var models: Array = [] # {"id","name","type","size","data","epochs","score","sta
 var research := {}
 var contracts: Array = []
 var training := {}
-var sel_tab := "shop"
+var sel_tab := "home"
 var sel_type := "chat"
 var sel_size := "nano"
 var sel_data := "wiki"
@@ -218,6 +218,8 @@ var gui_theme: Theme
 var hotbar_box: HBoxContainer
 var hotbar_panel: PanelContainer
 var sel_storage := 0
+var shop_sub := "presets"
+var research_branch_f := "all"
 var look_yaw := 0.0
 var look_pitch := 0.0
 var smooth_yaw := 0.0
@@ -1046,8 +1048,8 @@ func _build_ui() -> void:
 	# нижний док — главный навигатор GUI
 	var dock := PanelContainer.new()
 	dock.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	dock.offset_left = -352
-	dock.offset_right = 352
+	dock.offset_left = -410
+	dock.offset_right = 410
 	dock.offset_top = -78
 	dock.offset_bottom = -10
 	dock.add_theme_stylebox_override("panel", _style(Color(0.08, 0.09, 0.11, 0.94), COL_AMBER, 14, 2))
@@ -1056,11 +1058,11 @@ func _build_ui() -> void:
 	var dock_row := HBoxContainer.new()
 	dock_row.add_theme_constant_override("separation", 6)
 	dock.add_child(dock_row)
-	var tab_defs := [["shop", "Серверы", "server"], ["racks", "Стойки", "rack"], ["lab", "Обучен.", "brain"], ["models", "Модели", "box"], ["research", "Наука", "flask"], ["orders", "Заказы", "cart"]]
+	var tab_defs := [["home", "Обзор", "layers"], ["shop", "Серверы", "server"], ["racks", "Стойки", "rack"], ["lab", "Обучен.", "brain"], ["models", "Модели", "box"], ["research", "Наука", "flask"], ["orders", "Заказы", "cart"]]
 	for d in tab_defs:
 		var b := _btn(dock_row, d[1], false, d[2])
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(106, 54)
+		b.custom_minimum_size = Vector2(104, 54)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_tab.bind(d[0]))
 		b.mouse_entered.connect(_dock_hover.bind(b, true))
@@ -1198,7 +1200,7 @@ func _rebuild_panel() -> void:
 	for k in tab_buttons:
 		tab_buttons[k].set_pressed_no_signal(k == sel_tab)
 	if lbl_panel_title:
-		var titles := {"shop": "СЕРВЕРЫ — покупка и конструктор", "racks": "СТОЙКИ — установка и разгон", "lab": "ОБУЧЕНИЕ — собери свою нейронку", "models": "МОДЕЛИ — деплой, продажа, дообучение", "research": "НАУКА — дерево исследований и команда", "orders": "ЗАКАЗЫ КЛИЕНТОВ"}
+		var titles := {"home": "ОБЗОР — всё сразу", "shop": "СЕРВЕРЫ — покупка и конструктор", "racks": "СТОЙКИ — установка и разгон", "lab": "ОБУЧЕНИЕ — собери свою нейронку", "models": "МОДЕЛИ — деплой, продажа, дообучение", "research": "НАУКА — дерево исследований и команда", "orders": "ЗАКАЗЫ КЛИЕНТОВ"}
 		lbl_panel_title.text = titles.get(sel_tab, "")
 	for c in panel_box.get_children():
 		panel_box.remove_child(c)
@@ -1210,6 +1212,8 @@ func _rebuild_panel() -> void:
 		models_bar.visible = sel_tab == "models"
 	var a := agg()
 	match sel_tab:
+		"home":
+			_panel_home(a)
 		"shop":
 			_panel_shop(a)
 		"racks":
@@ -1276,133 +1280,229 @@ func _preset_tile(parent: Node, key: String) -> void:
 	b.tooltip_text = str(t.desc) + ("\n" + str(t.req_text) if locked else "")
 	b.pressed.connect(_on_buy.bind(key))
 
-func _panel_shop(a: Dictionary) -> void:
-	_lbl(panel_box, "Установлено: %d/%d · свободно мощности: %.1f кВт · на складе: %d" % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used)), _storage_list().size()], 13, Color(0.7, 0.75, 0.8), true)
-	_section("ГОТОВЫЕ СБОРКИ (на склад)")
-	var pkeys: Array = SERVER_TYPES.keys()
-	for pi in range(0, pkeys.size(), 2):
-		var prow := HBoxContainer.new()
-		prow.add_theme_constant_override("separation", 8)
-		panel_box.add_child(prow)
-		for pj in range(pi, mini(pi + 2, pkeys.size())):
-			_preset_tile(prow, str(pkeys[pj]))
+func _home_tile(parent: Node, title: String, lines: Array, btn_text: String, tab: String, icon_name: String) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color(0.15, 0.17, 0.19), Color(0.32, 0.36, 0.42), 12, 1))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var tr := TextureRect.new()
+	var itex := _icon(icon_name)
+	if itex:
+		tr.texture = itex
+		tr.custom_minimum_size = Vector2(32, 32)
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		head.add_child(tr)
+	_lbl(head, title, 15, COL_AMBER)
+	for ln in lines:
+		var ll := _lbl(v, str(ln), 13, Color(0.78, 0.83, 0.88), true)
+		ll.custom_minimum_size.x = 640
+	if btn_text != "":
+		var b := _btn(v, btn_text, false, icon_name)
+		b.pressed.connect(_on_tab.bind(tab))
 
-	_section("КОНСТРУКТОР СЕРВЕРА")
-	_lbl(panel_box, "Собери свою машину под задачу. Всё купленное падает на склад.", 12.5, Color(0.62, 0.68, 0.73), true)
-	_lbl(panel_box, "GPU:", 13, COL_AMBER)
-	var ob_gpu := OptionButton.new()
-	var keys_gpu: Array = []
-	for k in GPU_OPTS:
-		var locked_gpu: bool = GPU_OPTS[k].has("req") and not research.has(str(GPU_OPTS[k].req))
-		ob_gpu.add_item(("%s (закрыто)" % GPU_OPTS[k].name) if locked_gpu else GPU_OPTS[k].name)
-		ob_gpu.set_item_disabled(keys_gpu.size(), locked_gpu)
-		keys_gpu.append(k)
-		if k == sel_gpu:
-			ob_gpu.selected = keys_gpu.size() - 1
-	ob_gpu.item_selected.connect(func(idx: int) -> void: sel_gpu = keys_gpu[idx]; _rebuild_panel())
-	panel_box.add_child(ob_gpu)
-	_lbl(panel_box, "CPU:", 13, COL_AMBER)
-	var ob_cpu := OptionButton.new()
-	var keys_cpu: Array = []
-	for k in CPU_OPTS:
-		var locked_cpu: bool = CPU_OPTS[k].has("req") and not research.has(str(CPU_OPTS[k].req))
-		ob_cpu.add_item(("%s (закрыто)" % CPU_OPTS[k].name) if locked_cpu else CPU_OPTS[k].name)
-		ob_cpu.set_item_disabled(keys_cpu.size(), locked_cpu)
-		keys_cpu.append(k)
-		if k == sel_cpu:
-			ob_cpu.selected = keys_cpu.size() - 1
-	ob_cpu.item_selected.connect(func(idx: int) -> void: sel_cpu = keys_cpu[idx]; _rebuild_panel())
-	panel_box.add_child(ob_cpu)
-	_lbl(panel_box, "RAM:", 13, COL_AMBER)
-	var ob_ram := OptionButton.new()
-	var keys_ram: Array = []
-	for k in RAM_OPTS:
-		var locked_ram: bool = RAM_OPTS[k].has("req") and not research.has(str(RAM_OPTS[k].req))
-		ob_ram.add_item(("%s (закрыто)" % RAM_OPTS[k].name) if locked_ram else RAM_OPTS[k].name)
-		ob_ram.set_item_disabled(keys_ram.size(), locked_ram)
-		keys_ram.append(k)
-		if k == sel_ram:
-			ob_ram.selected = keys_ram.size() - 1
-	ob_ram.item_selected.connect(func(idx: int) -> void: sel_ram = keys_ram[idx]; _rebuild_panel())
-	panel_box.add_child(ob_ram)
-	_lbl(panel_box, "NVMe:", 13, COL_AMBER)
-	var ob_nvme := OptionButton.new()
-	var keys_nvme: Array = []
-	for k in NVME_OPTS:
-		var locked_nvme: bool = NVME_OPTS[k].has("req") and not research.has(str(NVME_OPTS[k].req))
-		ob_nvme.add_item(("%s (закрыто)" % NVME_OPTS[k].name) if locked_nvme else NVME_OPTS[k].name)
-		ob_nvme.set_item_disabled(keys_nvme.size(), locked_nvme)
-		keys_nvme.append(k)
-		if k == sel_nvme:
-			ob_nvme.selected = keys_nvme.size() - 1
-	ob_nvme.item_selected.connect(func(idx: int) -> void: sel_nvme = keys_nvme[idx]; _rebuild_panel())
-	panel_box.add_child(ob_nvme)
-	_lbl(panel_box, "Охлаждение:", 13, COL_AMBER)
-	var ob_cool := OptionButton.new()
-	var keys_cool: Array = []
-	for k in COOL_OPTS:
-		var locked_cool: bool = COOL_OPTS[k].has("req") and not research.has(str(COOL_OPTS[k].req))
-		ob_cool.add_item(("%s (закрыто)" % COOL_OPTS[k].name) if locked_cool else COOL_OPTS[k].name)
-		ob_cool.set_item_disabled(keys_cool.size(), locked_cool)
-		keys_cool.append(k)
-		if k == sel_cool:
-			ob_cool.selected = keys_cool.size() - 1
-	ob_cool.item_selected.connect(func(idx: int) -> void: sel_cool = keys_cool[idx]; _rebuild_panel())
-	panel_box.add_child(ob_cool)
-	_lbl(panel_box, "Сеть:", 13, COL_AMBER)
-	var ob_net := OptionButton.new()
-	var keys_net: Array = []
-	for k in NET_OPTS:
-		var locked_net: bool = NET_OPTS[k].has("req") and not research.has(str(NET_OPTS[k].req))
-		ob_net.add_item(("%s (закрыто)" % NET_OPTS[k].name) if locked_net else NET_OPTS[k].name)
-		ob_net.set_item_disabled(keys_net.size(), locked_net)
-		keys_net.append(k)
-		if k == sel_net:
-			ob_net.selected = keys_net.size() - 1
-	ob_net.item_selected.connect(func(idx: int) -> void: sel_net = keys_net[idx]; _rebuild_panel())
-	panel_box.add_child(ob_net)
-	_lbl(panel_box, "Питание зала:", 13, COL_AMBER)
-	var ob_psu := OptionButton.new()
-	var keys_psu: Array = []
-	for k in PSU_OPTS:
-		var locked_psu: bool = PSU_OPTS[k].has("req") and not research.has(str(PSU_OPTS[k].req))
-		ob_psu.add_item(("%s (закрыто)" % PSU_OPTS[k].name) if locked_psu else PSU_OPTS[k].name)
-		ob_psu.set_item_disabled(keys_psu.size(), locked_psu)
-		keys_psu.append(k)
-		if k == sel_psu:
-			ob_psu.selected = keys_psu.size() - 1
-	ob_psu.item_selected.connect(func(idx: int) -> void: sel_psu = keys_psu[idx]; _rebuild_panel())
-	panel_box.add_child(ob_psu)
-	_lbl(panel_box, _builder_stats_text(), 13, COL_TEAL, true)
-	var bc := _builder_custom()
-	var bb := _btn(panel_box, "Собрать «%s» — %s" % [_builder_name(), fmt_money(int(bc.cost))], true, "wrench")
-	bb.disabled = money < int(bc.cost) or _builder_locked() != ""
-	bb.pressed.connect(_on_build_custom)
-	_section("СКЛАД — НЕ УСТАНОВЛЕНО")
+func _panel_home(a: Dictionary) -> void:
 	var storage := _storage_list()
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	panel_box.add_child(grid)
+	_home_tile(grid, "Кластер", ["TFLOPS: %d" % int(a.tflops), "Мощность: %.1f / %.0f кВт" % [float(a.power_used), float(a.power_cap)]], "Открыть стойки", "racks", "chip")
+	var hot_n := 0
+	var occ_total := 0
+	for srv in servers:
+		if int(srv.get("rack", -1)) >= 0:
+			occ_total += 1
+			if float(srv.temp) >= 78.0:
+				hot_n += 1
+	_home_tile(grid, "Стойки", ["Занято слотов: %d" % occ_total, "Горячих серверов (≥78°C): %d" % hot_n, "Температура зала: %.0f°C" % hall_temp(a)], "Карта стоек", "racks", "rack")
+	var storage_lines: Array = []
 	if storage.is_empty():
-		_lbl(panel_box, "Склад пуст. Купи готовую сборку или собери в конструкторе выше, затем поставь в стойку.", 13, Color(0.62, 0.68, 0.73), true)
+		storage_lines.append("Склад пуст — собери сервер у верстака или купи готовый")
 	else:
-		for srv in storage:
-			var c: Dictionary = srv.get("custom", {})
-			var st := "%d TFLOPS · %.1f кВт · RAM %d ГБ · ядер %d" % [int(c.get("gpu_tf", 0)), float(c.get("power_used", 0.0)), int(c.get("ram_gb", 0)), int(c.get("cores", 0))]
-			var v2 := _card(str(srv.name), "", st, "server")
-			var row := HBoxContainer.new()
-			v2.add_child(row)
-			var ib := _btn(row, "Поставить в стойку", true, "rack")
-			ib.pressed.connect(_install_first_free.bind(int(srv.id)))
-			var refund := int(int(c.get("cost", 600)) * 0.5)
-			var sb := _btn(row, "Продать +%s" % fmt_money(refund))
-			sb.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
-	_section("ЗАЛ")
-	var lvl := int((slots - 6) / 4)
-	var cost := int(round(4000.0 * pow(1.65, float(lvl))))
-	var v3 := _card("Расширить зал · +4 слота", "Сейчас вместимость: %d серверов. Слоты видны во вкладке «Стойки»." % slots, "")
-	var b2 := _btn(v3, "Расширить — %s" % fmt_money(cost), true, "layers")
-	b2.disabled = money < cost or slots >= 108
-	if slots >= 108:
-		b2.text = "Зал на максимуме (108)"
-	b2.pressed.connect(_on_expand.bind(cost))
+		for i in mini(4, storage.size()):
+			storage_lines.append("· " + str(storage[i].name))
+		if storage.size() > 4:
+			storage_lines.append("…и ещё %d" % (storage.size() - 4))
+	_home_tile(grid, "Склад (%d)" % storage.size(), storage_lines, "Серверы и конструктор", "shop", "box")
+	if training.is_empty():
+		_home_tile(grid, "Обучение", ["Кластер простаивает", "Конфигурация: %s · %s · %s" % [SIZES[sel_size].label, ARCHS[sel_arch].name, DATASETS[sel_data].name]], "Настроить обучение", "lab", "brain")
+	else:
+		var trd: Dictionary = training
+		var tp := clampf(float(trd.done) / float(trd.work) * 100.0, 0.0, 100.0)
+		_home_tile(grid, "Обучение идёт", ["%s · %.0f%%" % [str(trd.name), tp], "loss %.2f · точность %.1f%%" % [float(trd.get("last_loss", 2.9)), float(trd.get("hist_acc", 0.0))]], "Смотреть обучение", "lab", "brain")
+	var n_ready := 0
+	var n_dep := 0
+	var inc_sum := 0.0
+	for m in models:
+		if m.status == "ready":
+			n_ready += 1
+		elif m.status == "deployed":
+			n_dep += 1
+			inc_sum += model_income(m)
+	_home_tile(grid, "Модели", ["В проде: %d · доход $%.1f/сек" % [n_dep, inc_sum], "Готово к деплою: %d" % n_ready], "Модели", "models", "layers")
+	var ready_orders := 0
+	for c in contracts:
+		if _contract_ready(c):
+			ready_orders += 1
+	var next_in := int(ceil(maxf(0.0, float(next_contract_at) - game_time)))
+	_home_tile(grid, "Заказы", ["Готово к сдаче: %d" % ready_orders, "Активных заказов: %d" % contracts.size(), ("Следующий заказ через ~%d сек" % next_in) if contracts.size() < 6 else "Очередь заказов полна"], "Заказы", "orders", "cart")
+	var owned_res := 0
+	for k in research:
+		owned_res += 1
+	_home_tile(grid, "Наука и команда", ["Очки исследований: %d" % rp, "Изучено: %d/%d" % [owned_res, RESEARCH.size()], "Сотрудников: %d · зарплаты $%.2f/сек" % [workers.size(), _salary_total()]], "Дерево исследований", "research", "flask")
+	_home_tile(grid, "Зал", ["Вместимость: %d слотов" % slots, "Свободной мощности: %.1f кВт" % maxf(0.0, float(a.power_cap) - float(a.power_used)), "Свободных слотов: %d" % maxi(0, slots - _installed_count())], "Серверы", "shop", "bolt")
+
+func _on_shop_sub(sub: String) -> void:
+	shop_sub = sub
+	_rebuild_panel()
+
+func _panel_shop(a: Dictionary) -> void:
+	var storage_all := _storage_list()
+	_lbl(panel_box, "Установлено: %d/%d · свободно мощности: %.1f кВт · на складе: %d" % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used)), storage_all.size()], 13, Color(0.7, 0.75, 0.8), true)
+	var subrow := HBoxContainer.new()
+	subrow.add_theme_constant_override("separation", 6)
+	panel_box.add_child(subrow)
+	var sgrp := ButtonGroup.new()
+	for sd in [["presets", "Пресеты", "rack"], ["builder", "Конструктор", "wrench"], ["storage", "Склад (%d)" % storage_all.size(), "box"], ["hall", "Зал", "layers"]]:
+		var sb := _btn(subrow, sd[1], false, sd[2])
+		sb.toggle_mode = true
+		sb.button_group = sgrp
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.custom_minimum_size = Vector2(0, 44)
+		sb.set_pressed_no_signal(shop_sub == str(sd[0]))
+		sb.pressed.connect(_on_shop_sub.bind(str(sd[0])))
+	match shop_sub:
+		"builder":
+			_lbl(panel_box, "Собери свою машину под задачу. Готовый сервер падает на склад.", 13, Color(0.62, 0.68, 0.73), true)
+			_lbl(panel_box, "GPU:", 13, COL_AMBER)
+			var ob_gpu := OptionButton.new()
+			var keys_gpu: Array = []
+			for k in GPU_OPTS:
+				var locked_gpu: bool = GPU_OPTS[k].has("req") and not research.has(str(GPU_OPTS[k].req))
+				ob_gpu.add_item(("%s (закрыто)" % GPU_OPTS[k].name) if locked_gpu else GPU_OPTS[k].name)
+				ob_gpu.set_item_disabled(keys_gpu.size(), locked_gpu)
+				keys_gpu.append(k)
+				if k == sel_gpu:
+					ob_gpu.selected = keys_gpu.size() - 1
+			ob_gpu.item_selected.connect(func(idx: int) -> void: sel_gpu = keys_gpu[idx]; _rebuild_panel())
+			panel_box.add_child(ob_gpu)
+			_lbl(panel_box, "CPU:", 13, COL_AMBER)
+			var ob_cpu := OptionButton.new()
+			var keys_cpu: Array = []
+			for k in CPU_OPTS:
+				var locked_cpu: bool = CPU_OPTS[k].has("req") and not research.has(str(CPU_OPTS[k].req))
+				ob_cpu.add_item(("%s (закрыто)" % CPU_OPTS[k].name) if locked_cpu else CPU_OPTS[k].name)
+				ob_cpu.set_item_disabled(keys_cpu.size(), locked_cpu)
+				keys_cpu.append(k)
+				if k == sel_cpu:
+					ob_cpu.selected = keys_cpu.size() - 1
+			ob_cpu.item_selected.connect(func(idx: int) -> void: sel_cpu = keys_cpu[idx]; _rebuild_panel())
+			panel_box.add_child(ob_cpu)
+			_lbl(panel_box, "RAM:", 13, COL_AMBER)
+			var ob_ram := OptionButton.new()
+			var keys_ram: Array = []
+			for k in RAM_OPTS:
+				var locked_ram: bool = RAM_OPTS[k].has("req") and not research.has(str(RAM_OPTS[k].req))
+				ob_ram.add_item(("%s (закрыто)" % RAM_OPTS[k].name) if locked_ram else RAM_OPTS[k].name)
+				ob_ram.set_item_disabled(keys_ram.size(), locked_ram)
+				keys_ram.append(k)
+				if k == sel_ram:
+					ob_ram.selected = keys_ram.size() - 1
+			ob_ram.item_selected.connect(func(idx: int) -> void: sel_ram = keys_ram[idx]; _rebuild_panel())
+			panel_box.add_child(ob_ram)
+			_lbl(panel_box, "NVMe:", 13, COL_AMBER)
+			var ob_nvme := OptionButton.new()
+			var keys_nvme: Array = []
+			for k in NVME_OPTS:
+				var locked_nvme: bool = NVME_OPTS[k].has("req") and not research.has(str(NVME_OPTS[k].req))
+				ob_nvme.add_item(("%s (закрыто)" % NVME_OPTS[k].name) if locked_nvme else NVME_OPTS[k].name)
+				ob_nvme.set_item_disabled(keys_nvme.size(), locked_nvme)
+				keys_nvme.append(k)
+				if k == sel_nvme:
+					ob_nvme.selected = keys_nvme.size() - 1
+			ob_nvme.item_selected.connect(func(idx: int) -> void: sel_nvme = keys_nvme[idx]; _rebuild_panel())
+			panel_box.add_child(ob_nvme)
+			_lbl(panel_box, "Охлаждение:", 13, COL_AMBER)
+			var ob_cool := OptionButton.new()
+			var keys_cool: Array = []
+			for k in COOL_OPTS:
+				var locked_cool: bool = COOL_OPTS[k].has("req") and not research.has(str(COOL_OPTS[k].req))
+				ob_cool.add_item(("%s (закрыто)" % COOL_OPTS[k].name) if locked_cool else COOL_OPTS[k].name)
+				ob_cool.set_item_disabled(keys_cool.size(), locked_cool)
+				keys_cool.append(k)
+				if k == sel_cool:
+					ob_cool.selected = keys_cool.size() - 1
+			ob_cool.item_selected.connect(func(idx: int) -> void: sel_cool = keys_cool[idx]; _rebuild_panel())
+			panel_box.add_child(ob_cool)
+			_lbl(panel_box, "Сеть:", 13, COL_AMBER)
+			var ob_net := OptionButton.new()
+			var keys_net: Array = []
+			for k in NET_OPTS:
+				var locked_net: bool = NET_OPTS[k].has("req") and not research.has(str(NET_OPTS[k].req))
+				ob_net.add_item(("%s (закрыто)" % NET_OPTS[k].name) if locked_net else NET_OPTS[k].name)
+				ob_net.set_item_disabled(keys_net.size(), locked_net)
+				keys_net.append(k)
+				if k == sel_net:
+					ob_net.selected = keys_net.size() - 1
+			ob_net.item_selected.connect(func(idx: int) -> void: sel_net = keys_net[idx]; _rebuild_panel())
+			panel_box.add_child(ob_net)
+			_lbl(panel_box, "Питание зала:", 13, COL_AMBER)
+			var ob_psu := OptionButton.new()
+			var keys_psu: Array = []
+			for k in PSU_OPTS:
+				var locked_psu: bool = PSU_OPTS[k].has("req") and not research.has(str(PSU_OPTS[k].req))
+				ob_psu.add_item(("%s (закрыто)" % PSU_OPTS[k].name) if locked_psu else PSU_OPTS[k].name)
+				ob_psu.set_item_disabled(keys_psu.size(), locked_psu)
+				keys_psu.append(k)
+				if k == sel_psu:
+					ob_psu.selected = keys_psu.size() - 1
+			ob_psu.item_selected.connect(func(idx: int) -> void: sel_psu = keys_psu[idx]; _rebuild_panel())
+			panel_box.add_child(ob_psu)
+			_lbl(panel_box, _builder_stats_text(), 14, COL_TEAL, true)
+			var bc := _builder_custom()
+			var bb := _btn(panel_box, "Собрать «%s» — %s" % [_builder_name(), fmt_money(int(bc.cost))], true, "wrench")
+			bb.custom_minimum_size = Vector2(0, 48)
+			bb.disabled = money < int(bc.cost) or _builder_locked() != ""
+			bb.pressed.connect(_on_build_custom)
+		"storage":
+			if storage_all.is_empty():
+				_lbl(panel_box, "Склад пуст. Купи готовую сборку во вкладке «Пресеты» или собери машину в «Конструкторе».", 13, Color(0.62, 0.68, 0.73), true)
+			else:
+				for srv in storage_all:
+					var c: Dictionary = srv.get("custom", {})
+					var st := "%d TFLOPS · %.1f кВт · RAM %d ГБ · ядер %d" % [int(c.get("gpu_tf", 0)), float(c.get("power_used", 0.0)), int(c.get("ram_gb", 0)), int(c.get("cores", 0))]
+					var v2 := _card(str(srv.name), "", st, "server")
+					var row := HBoxContainer.new()
+					v2.add_child(row)
+					var ib := _btn(row, "Поставить в стойку", true, "rack")
+					ib.pressed.connect(_install_first_free.bind(int(srv.id)))
+					var refund := int(int(c.get("cost", 600)) * 0.5)
+					var sb2 := _btn(row, "Продать +%s" % fmt_money(refund), false, "coin")
+					sb2.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
+		"hall":
+			var lvl := int((slots - 6) / 4)
+			var cost := int(round(4000.0 * pow(1.65, float(lvl))))
+			var v3 := _card("Расширить зал · +4 слота", "Сейчас вместимость: %d серверов. Слоты видны во вкладке «Стойки»." % slots, "", "layers")
+			var b2 := _btn(v3, "Расширить — %s" % fmt_money(cost), true, "layers")
+			b2.disabled = money < cost or slots >= 108
+			if slots >= 108:
+				b2.text = "Зал на максимуме (108)"
+			b2.pressed.connect(_on_expand.bind(cost))
+		_:
+			var pkeys: Array = SERVER_TYPES.keys()
+			for pi in range(0, pkeys.size(), 2):
+				var prow := HBoxContainer.new()
+				prow.add_theme_constant_override("separation", 8)
+				panel_box.add_child(prow)
+				for pj in range(pi, mini(pi + 2, pkeys.size())):
+					_preset_tile(prow, str(pkeys[pj]))
 
 func _rack_matches(r: int, occ: int, max_t: float) -> bool:
 	match rack_filter:
@@ -1922,9 +2022,30 @@ func _grant_xp(roles: Array) -> void:
 			log_line("%s повысился до Lv%d" % [WORKER_ROLES[str(w.role)].name, int(w.level)], "#ffcf87")
 			toast("%s → Lv%d" % [WORKER_ROLES[str(w.role)].name, int(w.level)])
 
+func _on_research_branch(b: String) -> void:
+	research_branch_f = b
+	_rebuild_panel()
+
 func _panel_research() -> void:
 	_lbl(panel_box, "Очки исследований: %d (обученные модели, заказы, сотрудники)" % rp, 13, COL_AMBER, true)
+	var chiprow := HBoxContainer.new()
+	chiprow.add_theme_constant_override("separation", 6)
+	panel_box.add_child(chiprow)
+	var cgrp := ButtonGroup.new()
+	var branch_icons := {"compute": "chip", "efficiency": "bolt", "arch": "brain", "data": "db", "commerce": "coin"}
+	var all_btns: Array = [["all", "Все ветки", "layers"]]
+	for bk in BRANCHES:
+		all_btns.append([bk, BRANCHES[bk], branch_icons.get(bk, "flask")])
+	for bd in all_btns:
+		var bb2 := _btn(chiprow, bd[1], false, bd[2])
+		bb2.toggle_mode = true
+		bb2.button_group = cgrp
+		bb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb2.set_pressed_no_signal(research_branch_f == str(bd[0]))
+		bb2.pressed.connect(_on_research_branch.bind(str(bd[0])))
 	for branch in BRANCHES:
+		if research_branch_f != "all" and branch != research_branch_f:
+			continue
 		_section(BRANCHES[branch])
 		for key in RESEARCH:
 			var r: Dictionary = RESEARCH[key]
@@ -1964,15 +2085,94 @@ func _panel_research() -> void:
 			var fb := _btn(v3, "Уволить")
 			fb.pressed.connect(_on_fire.bind(int(w.id)))
 
+func _contract_best(c: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score := -1.0
+	for m in models:
+		if m.type == c.type and float(m.score) > best_score:
+			best_score = float(m.score)
+			best = m
+	return best
+
+func _contract_ready(c: Dictionary) -> bool:
+	if bool(c.done):
+		return false
+	var best := _contract_best(c)
+	return not best.is_empty() and float(best.score) >= float(c.min_score)
+
+func _contract_rank(c: Dictionary) -> int:
+	if bool(c.done):
+		return 2
+	return 0 if _contract_ready(c) else 1
+
 func _panel_orders() -> void:
-	if contracts.is_empty():
-		_lbl(panel_box, "Заказов пока нет. Первый придёт через ~25 секунд после старта.", 14, Color(0.65, 0.7, 0.75), true)
-		return
+	var ready_n := 0
+	var ready_sum := 0
 	for c in contracts:
-		var v := _card(c.client, "Нужна модель: %s (%s), качество ≥ %d%%" % [MODEL_TYPES[c.type].name, SIZES[c.size].label, int(c.min_score)], "награда %s · +2 очка исслед." % fmt_money(int(c.reward)))
-		var b := _btn(v, "Выполнен" if c.done else "Выполнить — %s" % fmt_money(int(c.reward)))
-		b.disabled = bool(c.done)
-		b.pressed.connect(_on_claim.bind(int(c.id)))
+		if _contract_ready(c):
+			ready_n += 1
+			ready_sum += int(c.reward)
+	var next_in := int(ceil(maxf(0.0, float(next_contract_at) - game_time)))
+	var head_txt := "Готово к сдаче: %d · доступно %s" % [ready_n, fmt_money(ready_sum)]
+	head_txt += " · очередь полна" if contracts.size() >= 6 else " · следующий заказ ~%d сек" % next_in
+	_lbl(panel_box, head_txt, 14, COL_AMBER, true)
+	if contracts.is_empty():
+		_lbl(panel_box, "Заказов пока нет. Первый придёт через ~25 секунд после старта игры.", 14, Color(0.65, 0.7, 0.75), true)
+		var go2 := _btn(panel_box, "В обучение", true, "brain")
+		go2.pressed.connect(_on_tab.bind("lab"))
+		return
+	var sorted_c := contracts.duplicate()
+	sorted_c.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		var rx := _contract_rank(x)
+		var ry := _contract_rank(y)
+		if rx != ry:
+			return rx < ry
+		var bx := _contract_best(x)
+		var by := _contract_best(y)
+		var dx := float(x.min_score) - (float(bx.score) if not bx.is_empty() else 0.0)
+		var dy := float(y.min_score) - (float(by.score) if not by.is_empty() else 0.0)
+		if absf(dx - dy) > 0.01:
+			return dx < dy
+		return int(x.reward) > int(y.reward))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	panel_box.add_child(grid)
+	for c in sorted_c:
+		var done: bool = bool(c.done)
+		var ready := _contract_ready(c)
+		var best := _contract_best(c)
+		var p := PanelContainer.new()
+		var border_c: Color = Color(0.35, 0.4, 0.45) if done else (COL_GREEN if ready else Color(0.35, 0.38, 0.44))
+		var sty := _style(Color(0.15, 0.17, 0.19), border_c, 12, 2)
+		p.add_theme_stylebox_override("panel", sty)
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(p)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 5)
+		p.add_child(v)
+		var hrow := HBoxContainer.new()
+		v.add_child(hrow)
+		var cl := _lbl(hrow, str(c.client), 14, Color(0.95, 0.92, 0.85))
+		cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_lbl(hrow, "+%s" % fmt_money(int(c.reward)), 15, COL_AMBER)
+		_lbl(v, "%s · %s · награда +2 RP" % [MODEL_TYPES[c.type].name, SIZES[c.size].label], 12, Color(0.62, 0.68, 0.73), true).custom_minimum_size.x = 700
+		if best.is_empty():
+			_lbl(v, "Нет модели этого типа · надо ≥%d%%" % int(c.min_score), 12.5, COL_RED, true).custom_minimum_size.x = 700
+			var bar0 := _quality_bar(0.0)
+			v.add_child(bar0)
+		else:
+			var pct := clampf(float(best.score) / maxf(1.0, float(c.min_score)) * 100.0, 0.0, 100.0)
+			var bar := _quality_bar(pct)
+			v.add_child(bar)
+			var diff := float(best.score) - float(c.min_score)
+			var btxt := "Лучшая «%s» %.0f%% / надо ≥%d%% · %s" % [str(best.name), float(best.score), int(c.min_score), ("+%d ✓" % int(diff)) if diff >= 0.0 else ("%d" % int(diff))]
+			_lbl(v, btxt, 12.5, COL_GREEN if diff >= 0.0 else COL_RED, true).custom_minimum_size.x = 700
+		var cb := _btn(v, "Выполнено ✓" if done else ("Сдать · +%s" % fmt_money(int(c.reward)) if ready else "Нет модели · надо %d%%" % int(c.min_score)), ready, "cart")
+		cb.disabled = done or not ready
+		cb.custom_minimum_size = Vector2(0, 40)
+		cb.pressed.connect(_on_claim.bind(int(c.id)))
 
 func _update_lab_estimate() -> void:
 	var a := agg()
@@ -3201,6 +3401,19 @@ func _take_shot(path: String) -> void:
 		_show_window()
 	elif path.contains("tablab"):
 		sel_tab = "lab"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("tabhome"):
+		sel_tab = "home"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("tabbuilder"):
+		sel_tab = "shop"
+		shop_sub = "builder"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("taborders"):
+		sel_tab = "orders"
 		_rebuild_panel()
 		_show_window()
 	elif path.contains("tabmodels"):
