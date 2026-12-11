@@ -398,10 +398,10 @@ for(var i=1;i<=18;i++){
   racks.push({id:i,name:"R-"+i,occupied:occupied,temp:temp,type:type});
 }
 var SPEC={
-  "TPU×4":{cores:"128C",ram:"8192GB",tf:"4096 TF",price:46500},
-  "H100×8":{cores:"96C",ram:"640GB",tf:"1979 TF",price:26000},
-  "RTX4090×4":{cores:"64C",ram:"256GB",tf:"330 TF",price:4500},
-  "A100×8":{cores:"80C",ram:"512GB",tf:"1248 TF",price:18000}
+  "TPU×4":{cores:"128C",ram:"8192GB",tf:"4096 TF",price:46500,priceFmt:"46 500"},
+  "H100×8":{cores:"96C",ram:"640GB",tf:"1979 TF",price:26000,priceFmt:"26 000"},
+  "RTX4090×4":{cores:"64C",ram:"256GB",tf:"330 TF",price:4500,priceFmt:"4 500"},
+  "A100×8":{cores:"80C",ram:"512GB",tf:"1248 TF",price:18000,priceFmt:"18 000"}
 };
 var selected=5; // R-5
 var slotState={}; // "R-5:0" -> {oc, sold, removed}
@@ -444,11 +444,11 @@ function renderDetail(){
     if(s>=r.occupied || st.state==="sold"){
       html+='<div class="slot empty"><div class="slotTop"><b>СЛОТ '+n+'</b><span>ПУСТО</span></div><div class="slotSpec">Свободно — установить сервер</div><div class="slotBtns"><button class="btnOC" disabled style="opacity:.4">OC▸</button><button disabled style="opacity:.4">Снять</button><button class="btnSell" data-act="install" data-slot="'+s+'">+ Установить</button></div></div>';
     } else if(st.state==="removed"){
-      html+='<div class="slot empty"><div class="slotTop"><b>СЛОТ '+n+' · '+r.type+'</b><span>СНЯТ</span></div><div class="slotSpec">'+r.type+' · '+spec.cores+' · '+spec.ram+' · '+r.temp+'°C · <span class="oc">OC '+st.oc+'%</span></div><div class="slotBtns"><button data-act="restore" data-slot="'+s+'">↩ Вернуть</button><button class="btnSell" data-act="sell" data-slot="'+s+'">Продать +$'+fmt(spec.price)+'</button></div></div>';
+      html+='<div class="slot empty"><div class="slotTop"><b>СЛОТ '+n+' · '+r.type+'</b><span>СНЯТ</span></div><div class="slotSpec">'+r.type+' · '+spec.cores+' · '+spec.ram+' · '+r.temp+'°C · <span class="oc">OC '+st.oc+'%</span></div><div class="slotBtns"><button data-act="restore" data-slot="'+s+'">↩ Вернуть</button><button class="btnSell" data-act="sell" data-slot="'+s+'">Продать +$'+spec.priceFmt+'</button></div></div>';
     } else {
       html+='<div class="slot"><div class="slotTop"><b>СЛОТ '+n+' · '+r.type+'</b><span>'+spec.tf+'</span></div>'+
         '<div class="slotSpec">'+r.type+' · '+spec.cores+' · '+spec.ram+' · '+r.temp+'°C · <span class="oc">OC '+st.oc+'%</span></div>'+
-        '<div class="slotBtns"><button class="btnOC" data-act="oc" data-slot="'+s+'">OC▸</button><button data-act="remove" data-slot="'+s+'">Снять</button><button class="btnSell" data-act="sell" data-slot="'+s+'">Продать +$'+fmt(spec.price)+'</button></div></div>';
+        '<div class="slotBtns"><button class="btnOC" data-act="oc" data-slot="'+s+'">OC▸</button><button data-act="remove" data-slot="'+s+'">Снять</button><button class="btnSell" data-act="sell" data-slot="'+s+'">Продать +$'+spec.priceFmt+'</button></div></div>';
     }
   }
   $("#slots").innerHTML=html;

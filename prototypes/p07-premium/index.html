@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CreateAI 3D — КОРПОРАЦИЯ ИИ</title>
+<style>
+  :root{
+    --bg:#060608;
+    --bg2:#0a0a0e;
+    --panel:#0c0c11;
+    --panel2:#101017;
+    --line:rgba(255,255,255,.08);
+    --line2:rgba(255,255,255,.12);
+    --text:#f2f2f5;
+    --muted:#9a9aa7;
+    --faint:#656571;
+    --indigo:#6366f1;
+    --violet:#a855f7;
+    --indigo-soft:rgba(99,102,241,.14);
+    --red:#fb4d5e;
+    --amber:#e8b34b;
+    --green:#4ade80;
+    --radius:14px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    font-family:var(--font);
+    background:
+      radial-gradient(1100px 500px at 50% -180px, rgba(99,102,241,.10), transparent 60%),
+      radial-gradient(900px 500px at 85% 110%, rgba(168,85,247,.06), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    height:100vh;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+    -webkit-font-smoothing:antialiased;
+    font-size:14px;
+  }
+  ::selection{background:rgba(99,102,241,.4)}
+  button{font-family:inherit;cursor:pointer;color:inherit;background:none;border:none}
+  select{font-family:inherit}
+  .micro{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:600}
+
+  /* ---------- TOP BAR ---------- */
+  .topbar{
+    height:56px;flex:0 0 56px;
+    display:flex;align-items:center;gap:20px;
+    padding:0 20px;
+    border-bottom:1px solid var(--line);
+    background:rgba(10,10,14,.72);
+  }
+  .brand{display:flex;align-items:center;gap:11px;white-space:nowrap}
+  .logo-mark{
+    width:30px;height:30px;border-radius:8px;flex:0 0 30px;
+    display:grid;place-items:center;
+    background:linear-gradient(135deg,#4f46e5,#9333ea);
+    box-shadow:0 0 0 1px rgba(255,255,255,.14) inset, 0 6px 18px rgba(99,102,241,.35);
+    font-size:13px;font-weight:800;color:#fff;letter-spacing:-.02em;
+  }
+  .brand-name{font-size:16px;font-weight:650;letter-spacing:-.02em}
+  .brand-name em{
+    font-style:normal;
+    background:linear-gradient(90deg,#818cf8,#c084fc);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .brand-sub{font-size:10px;letter-spacing:.14em;color:var(--faint);text-transform:uppercase;border-left:1px solid var(--line2);padding-left:11px;margin-left:2px}
+  .chips{display:flex;gap:8px;margin-left:auto;align-items:center}
+  .chip{
+    display:flex;align-items:baseline;gap:7px;
+    padding:7px 12px;border-radius:999px;
+    border:1px solid var(--line);background:rgba(255,255,255,.03);
+    white-space:nowrap;transition:border-color .18s,background .18s;
+  }
+  .chip:hover{border-color:var(--line2);background:rgba(255,255,255,.05)}
+  .chip .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
+  .chip .v{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .chip.accent .v{color:#a5b4fc}
+  .chip.gain .v{color:var(--green)}
+  .online{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);white-space:nowrap;padding-left:4px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(74,222,128,.7)}
+
+  /* ---------- TIER STRIP ---------- */
+  .tier{
+    height:34px;flex:0 0 34px;
+    display:flex;align-items:center;gap:16px;
+    padding:0 20px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(90deg,rgba(99,102,241,.10),rgba(168,85,247,.05) 55%,transparent);
+    font-size:11px;
+  }
+  .tier-name{letter-spacing:.16em;text-transform:uppercase;font-weight:700;font-size:11px;
+    background:linear-gradient(90deg,#a5b4fc,#d8b4fe);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap}
+  .tier-bar{width:220px;height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+  .tier-bar i{display:block;height:100%;width:82%;border-radius:99px;background:linear-gradient(90deg,var(--indigo),var(--violet))}
+  .tier-note{color:var(--muted)}
+  .tier-right{margin-left:auto;color:var(--faint);white-space:nowrap}
+
+  /* ---------- MAIN LAYOUT ---------- */
+  .layout{flex:1;display:grid;grid-template-columns:302px 1fr 364px;gap:16px;padding:16px 20px 4px;min-height:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+  .card:hover{border-color:var(--line2)}
+
+  /* left column */
+  .left{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden}
+  .summary{padding:16px}
+  .summary h3,.idle h3{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .sum-row{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
+  .sum-row:last-child{border-bottom:none;padding-bottom:2px}
+  .sum-row .lab{color:var(--muted);font-size:12.5px}
+  .sum-row .val{font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+  .sum-row .val small{color:var(--faint);font-weight:500}
+  .mini-bar{height:4px;border-radius:99px;background:rgba(255,255,255,.07);margin-top:6px;overflow:hidden}
+  .mini-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--indigo),var(--violet))}
+  .spacer{flex:1}
+
+  /* idle training block — bottom left */
+  .idle{padding:16px;background:linear-gradient(180deg,var(--panel2),var(--panel))}
+  .idle-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .idle-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#f0c674;
+    border:1px solid rgba(232,179,75,.25);background:rgba(232,179,75,.07);padding:3px 9px;border-radius:999px;white-space:nowrap}
+  .idle-status i{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+  .idle-sub{margin-top:3px;font-size:13px;font-weight:600}
+  .progress{height:6px;border-radius:99px;background:rgba(255,255,255,.07);margin:14px 0 6px;overflow:hidden}
+  .progress i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--indigo),var(--violet));border-radius:99px}
+  .progress-lab{display:flex;justify-content:space-between;font-size:11px;color:var(--faint)}
+  .idle-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:14px 0 4px}
+  .istat{border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:rgba(255,255,255,.02)}
+  .istat .k{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+  .istat .v{font-size:14px;font-weight:650;margin-top:3px;font-variant-numeric:tabular-nums}
+  .istat .v small{font-size:10px;color:var(--faint);font-weight:500}
+  .log{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-family:var(--mono);font-size:11px;line-height:1.65;color:var(--muted)}
+  .log .t{color:var(--faint)}
+  .log .warn{color:#f0c674}
+
+  /* center */
+  .center{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .center-head{display:flex;align-items:flex-end;justify-content:space-between;padding:2px 2px 12px}
+  .center-head h1{font-size:19px;font-weight:650;letter-spacing:-.02em}
+  .center-head p{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .legend{display:flex;gap:14px;font-size:11px;color:var(--muted);align-items:center}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:8px;height:8px;border-radius:3px}
+  .rack-grid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(3,1fr);gap:12px;min-height:0}
+  .tile{
+    position:relative;text-align:left;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:15px 16px;display:flex;flex-direction:column;justify-content:space-between;
+    transition:border-color .18s,background .18s,transform .18s,box-shadow .18s;
+    min-height:0;overflow:hidden;width:100%;
+  }
+  .tile:hover{border-color:var(--line2);background:var(--panel2);transform:translateY(-1px)}
+  .tile.active{border-color:rgba(129,140,248,.55);background:linear-gradient(180deg,rgba(99,102,241,.10),var(--panel));box-shadow:0 0 0 1px rgba(129,140,248,.25)}
+  .tile .rid{font-size:15px;font-weight:650;letter-spacing:-.01em;display:flex;justify-content:space-between;align-items:center}
+  .tile .type{font-size:10.5px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+  .slots-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;margin:10px 0 8px}
+  .slots-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--indigo),#8b7cf6)}
+  .tile .meta{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted)}
+  .tile .meta b{color:var(--text);font-variant-numeric:tabular-nums}
+  .temp{font-weight:650;font-variant-numeric:tabular-nums}
+  .temp.hot{color:var(--amber)} .temp.crit{color:var(--red)}
+  .tile.crit{border-color:rgba(251,77,94,.4);animation:pulseRed 1.6s ease-in-out infinite}
+  @keyframes pulseRed{
+    0%,100%{box-shadow:0 0 0 0 rgba(251,77,94,0)}
+    50%{box-shadow:0 0 0 3px rgba(251,77,94,.16),0 0 22px rgba(251,77,94,.18)}
+  }
+  .crit-badge{font-size:10px;font-weight:700;letter-spacing:.08em;color:#fff;background:rgba(251,77,94,.9);padding:2px 7px;border-radius:99px}
+  .center-foot{display:flex;justify-content:space-between;padding:10px 2px 2px;font-size:11.5px;color:var(--faint)}
+  .center-foot .alert{color:#fb8a95}
+
+  /* right detail */
+  .detail{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;overflow-y:auto;scrollbar-width:none;min-height:0}
+  .detail::-webkit-scrollbar{display:none}
+  .detail.fade{animation:fadeIn .25s ease}
+  @keyframes fadeIn{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .detail-head{display:flex;justify-content:space-between;align-items:flex-start}
+  .detail-head h2{font-size:18px;font-weight:650;letter-spacing:-.02em}
+  .detail-head .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .status-pill{font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid rgba(74,222,128,.3);color:#86efac;background:rgba(74,222,128,.07);white-space:nowrap}
+  .status-pill.warn{border-color:rgba(251,77,94,.4);color:#fda4af;background:rgba(251,77,94,.08)}
+  .detail-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+  .dm{border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:rgba(255,255,255,.02)}
+  .dm .k{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+  .dm .v{font-size:14px;font-weight:650;margin-top:3px;font-variant-numeric:tabular-nums}
+  .slot{
+    border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:8px;
+    background:rgba(255,255,255,.018);transition:border-color .18s,opacity .3s;
+  }
+  .slot:hover{border-color:var(--line2)}
+  .slot-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .slot-name{font-size:12.5px;font-weight:600}
+  .slot-idx{font-size:10px;color:var(--faint);font-family:var(--mono)}
+  .slot-spec{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+  .slot-spec b{color:#a5b4fc;font-weight:600}
+  .slot-actions{display:flex;gap:6px;margin-top:9px}
+  .btn{
+    font-size:11.5px;font-weight:600;padding:6px 11px;border-radius:8px;
+    border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--text);
+    transition:background .16s,border-color .16s,transform .1s;white-space:nowrap;
+  }
+  .btn:hover{background:rgba(255,255,255,.09)}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:linear-gradient(135deg,var(--indigo),#7c3aed);border-color:transparent;color:#fff}
+  .btn.primary:hover{filter:brightness(1.12)}
+  .btn.danger:hover{border-color:rgba(251,77,94,.5);color:#fda4af}
+  .btn.sell{border-color:rgba(74,222,128,.35);color:#86efac;background:rgba(74,222,128,.06)}
+  .btn.sell:hover{background:rgba(74,222,128,.13)}
+  .slot.empty{opacity:.5;border-style:dashed}
+  .slot.empty .slot-name{color:var(--faint);font-weight:500}
+
+  /* ---------- DRAWER PANELS ---------- */
+  .drawer{height:0;opacity:0;overflow:hidden;flex:0 0 auto;transition:height .38s cubic-bezier(.32,.72,.24,1),opacity .3s ease;margin:0 20px}
+  .drawer.open{height:352px;opacity:1}
+  .panel{
+    height:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;display:none;flex-direction:column;min-height:0;
+    animation:panelIn .3s ease;
+  }
+  .panel.active{display:flex}
+  @keyframes panelIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .panel-head{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex:0 0 auto}
+  .panel-head h2{font-size:16px;font-weight:650;letter-spacing:-.02em}
+  .panel-head p{color:var(--muted);font-size:12px}
+  .panel-head .right{margin-left:auto;font-size:11.5px;color:var(--faint)}
+
+  /* servers */
+  .servers-grid{flex:1;display:grid;grid-template-columns:1.65fr 1fr;gap:16px;min-height:0}
+  .presets{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:10px;min-height:0}
+  .preset{
+    border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:rgba(255,255,255,.018);
+    display:flex;flex-direction:column;justify-content:center;min-height:0;transition:border-color .18s,background .18s;
+  }
+  .preset:hover{border-color:var(--line2);background:var(--panel2)}
+  .preset-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .preset-name{font-weight:650;font-size:13.5px}
+  .preset-tf{font-size:11px;color:#a5b4fc;font-family:var(--mono);white-space:nowrap}
+  .preset-spec{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .preset-bot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+  .preset-price{font-weight:650;font-variant-numeric:tabular-nums;font-size:13px}
+  .constructor{border:1px solid var(--line);border-radius:12px;padding:13px 14px;background:rgba(255,255,255,.018);display:flex;flex-direction:column;min-height:0}
+  .constructor .field{margin-bottom:9px}
+  .constructor label{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:4px}
+  .constructor select{
+    width:100%;height:32px;border-radius:8px;border:1px solid var(--line2);
+    background:#13131a;color:var(--text);font-size:12.5px;padding:0 9px;outline:none;
+  }
+  .constructor select:focus{border-color:rgba(129,140,248,.6)}
+  .ctor-total{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px;margin-top:auto}
+  .ctor-total .price{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .ctor-total .btn{padding:8px 16px;font-size:12.5px}
+
+  /* training */
+  .train-grid{flex:1;display:grid;grid-template-columns:1.5fr 1fr;gap:16px;min-height:0}
+  .seg-groups{display:grid;grid-template-columns:1fr 1fr;gap:11px 18px;align-content:start;overflow:hidden}
+  .seg-group .glabel{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+  .seg-group .glabel .hint{font-size:10px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase}
+  .seg-row{display:flex;flex-wrap:wrap;gap:5px}
+  .seg-btn{
+    font-size:12px;font-weight:550;padding:6px 11px;border-radius:8px;
+    border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--muted);
+    transition:all .16s;font-variant-numeric:tabular-nums;
+  }
+  .seg-btn:hover{color:var(--text);border-color:var(--line2)}
+  .seg-btn.active{color:#fff;border-color:rgba(129,140,248,.6);background:var(--indigo-soft);box-shadow:0 0 0 1px rgba(129,140,248,.2)}
+  .forecast{border:1px solid var(--line);border-radius:12px;padding:13px 14px;background:rgba(255,255,255,.018);display:flex;flex-direction:column;min-height:0}
+  .forecast-top{display:flex;justify-content:space-between;align-items:baseline}
+  .fc-big{font-size:22px;font-weight:700;letter-spacing:-.02em}
+  .fc-big small{font-size:11px;color:var(--faint);font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+  .chart-legend{display:flex;gap:14px;font-size:11px;color:var(--muted)}
+  .chart-legend i{display:inline-block;width:14px;height:2px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  #chart{width:100%;flex:1;min-height:0;margin-top:8px}
+  .checks{display:flex;gap:14px;flex-wrap:wrap;margin-top:9px;font-size:11.5px;color:var(--muted)}
+  .checks span{display:inline-flex;gap:5px;align-items:center}
+  .checks .ok{color:var(--green);font-weight:700}
+  .panel-foot{flex:0 0 auto;display:flex;justify-content:flex-end;padding-top:12px;margin-top:12px;border-top:1px solid var(--line)}
+  .btn.train{padding:11px 22px;font-size:13.5px;border-radius:10px}
+
+  /* stub cards */
+  .stub-grid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;min-height:0}
+  .stub-card{border:1px solid var(--line);border-radius:12px;padding:15px;background:rgba(255,255,255,.018);display:flex;flex-direction:column;transition:border-color .18s}
+  .stub-card:hover{border-color:var(--line2)}
+  .stub-card h4{font-size:14px;font-weight:650}
+  .stub-card .meta{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.55}
+  .stub-card .foot{margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;align-items:center}
+  .badge{font-size:10.5px;font-weight:650;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+  .badge.live{border-color:rgba(74,222,128,.35);color:#86efac;background:rgba(74,222,128,.06)}
+  .badge.queue{border-color:rgba(232,179,75,.35);color:#f0c674;background:rgba(232,179,75,.06)}
+  .badge.ai{border-color:rgba(129,140,248,.4);color:#a5b4fc;background:var(--indigo-soft)}
+
+  /* ---------- DOCK ---------- */
+  .dockwrap{flex:0 0 86px;display:flex;align-items:flex-start;justify-content:center;padding-top:12px}
+  .dock{
+    display:flex;gap:4px;padding:6px;border-radius:18px;
+    background:rgba(13,13,18,.9);border:1px solid var(--line2);
+    box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.02) inset;
+    backdrop-filter:blur(14px);
+  }
+  .dock-btn{
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+    padding:9px 22px 7px;border-radius:13px;min-width:92px;
+    color:var(--muted);transition:all .18s;
+  }
+  .dock-btn .ic{font-size:18px;line-height:1.15;filter:grayscale(.55) opacity(.8);transition:filter .18s}
+  .dock-btn .lb{font-size:11.5px;font-weight:600;letter-spacing:.01em}
+  .dock-btn:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .dock-btn:hover .ic{filter:none}
+  .dock-btn.active{color:#fff;background:linear-gradient(180deg,rgba(99,102,241,.22),rgba(99,102,241,.10));box-shadow:0 0 0 1px rgba(129,140,248,.35) inset}
+  .dock-btn.active .ic{filter:none}
+  .dock-btn .pip{width:4px;height:4px;border-radius:50%;background:#a5b4fc;opacity:0;transition:opacity .18s}
+  .dock-btn.active .pip{opacity:1}
+
+  /* toast */
+  .toast{
+    position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);
+    background:#14141c;border:1px solid var(--line2);border-radius:12px;
+    padding:11px 18px;font-size:13px;font-weight:550;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;box-shadow:0 16px 44px rgba(0,0,0,.6);z-index:50;
+    display:flex;gap:9px;align-items:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast .t-ic{color:var(--green);font-weight:800}
+
+  @media (max-width:1500px){
+    .layout{grid-template-columns:260px 1fr 320px}
+    .brand-sub{display:none}
+    .chip .k{display:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== TOP ===== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="logo-mark">C</div>
+    <div class="brand-name">CreateAI <em>3D</em></div>
+    <div class="brand-sub">Compute&nbsp;OS</div>
+  </div>
+  <div class="chips">
+    <div class="chip accent"><span class="k">Баланс</span><span class="v" id="balanceVal">$10 431 325</span></div>
+    <div class="chip"><span class="k">Мощность</span><span class="v">101 175 TFLOPS</span></div>
+    <div class="chip"><span class="k">Энергия</span><span class="v">353.4/374 кВт</span></div>
+    <div class="chip"><span class="k">Зал</span><span class="v">22°C</span></div>
+    <div class="chip gain"><span class="k">Доход</span><span class="v">+$1554.7/сек</span></div>
+    <div class="chip"><span class="k">Ресурс</span><span class="v">5 RP</span></div>
+    <div class="online"><span class="dot"></span>online</div>
+  </div>
+</header>
+
+<!-- ===== TIER ===== -->
+<div class="tier">
+  <span class="tier-name">Tier · Корпорация ИИ</span>
+  <div class="tier-bar"><i></i></div>
+  <span class="tier-note">82% до следующего тира</span>
+  <span class="tier-right">Приоритетная очередь · безлимит RP · выделенная поддержка</span>
+</div>
+
+<!-- ===== MAIN ===== -->
+<main class="layout">
+
+  <!-- left -->
+  <aside class="left">
+    <section class="card summary">
+      <h3>Кластер</h3>
+      <div class="sum-row"><span class="lab">Слотов занято</span><span class="val">85 <small>/ 108</small></span></div>
+      <div class="mini-bar"><i style="width:79%"></i></div>
+      <div class="sum-row"><span class="lab">Утилизация GPU</span><span class="val">78.6%</span></div>
+      <div class="sum-row"><span class="lab">Свободная мощность</span><span class="val">20.6 <small>кВт</small></span></div>
+      <div class="sum-row"><span class="lab">Аварийных стоек</span><span class="val" style="color:#fb8a95">1 <small>/ R-3</small></span></div>
+    </section>
+
+    <div class="spacer"></div>
+
+    <section class="card idle" id="idleCard">
+      <div class="idle-head">
+        <h3>Обучение</h3>
+        <span class="idle-status"><i></i>кластер простаивает</span>
+      </div>
+      <div class="idle-sub">Задача не запущена</div>
+      <div class="progress"><i></i></div>
+      <div class="progress-lab"><span>Прогресс</span><span>0%</span></div>
+      <div class="idle-stats">
+        <div class="istat"><div class="k">Loss</div><div class="v">2.847</div></div>
+        <div class="istat"><div class="k">Accuracy</div><div class="v">71.4<small>%</small></div></div>
+        <div class="istat"><div class="k">Скорость</div><div class="v">0 <small>tok/s</small></div></div>
+      </div>
+      <div class="log">
+        <div><span class="t">[12:04:11]</span> <span class="warn">Обучение остановлено.</span> Ожидание задачи…</div>
+        <div><span class="t">[12:03:58]</span> Освобождено 18 стоек · GPU простаивает</div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- center: racks map -->
+  <section class="center">
+    <div class="center-head">
+      <div>
+        <h1>Карта зала</h1>
+        <p>18 стоек · 108 слотов · температура ядра</p>
+      </div>
+      <div class="legend">
+        <span><i class="sw" style="background:#6366f1"></i>занято</span>
+        <span><i class="sw" style="background:rgba(255,255,255,.14)"></i>свободно</span>
+        <span><i class="sw" style="background:#fb4d5e"></i>перегрев</span>
+      </div>
+    </div>
+    <div class="rack-grid" id="rackGrid"></div>
+    <div class="center-foot">
+      <span>Клик по стойке — детали и слоты справа</span>
+      <span class="alert">R-3 · 84°C — требуется внимание</span>
+    </div>
+  </section>
+
+  <!-- right: rack detail -->
+  <aside class="detail" id="detail"></aside>
+</main>
+
+<!-- ===== DRAWER PANELS ===== -->
+<section class="drawer" id="drawer">
+
+  <!-- SERVERS -->
+  <div class="panel" id="panel-servers">
+    <div class="panel-head">
+      <h2>Серверы</h2><p>Готовые пресеты и сборка под задачу</p>
+      <span class="right">Склад: 12 единиц · доставка мгновенная</span>
+    </div>
+    <div class="servers-grid">
+      <div class="presets" id="presets"></div>
+      <div class="constructor">
+        <div class="micro" style="margin-bottom:10px">Конструктор</div>
+        <div class="field"><label for="gpuSel">GPU</label>
+          <select id="gpuSel">
+            <option value="2800" selected>RTX 4090 ×2</option>
+            <option value="4500">RTX 4090 ×4</option>
+            <option value="11200">H100 ×4</option>
+            <option value="9800">TPU ×4</option>
+          </select></div>
+        <div class="field"><label for="cpuSel">CPU</label>
+          <select id="cpuSel">
+            <option value="1900" selected>EPYC 64C</option>
+            <option value="2600">EPYC 96C</option>
+            <option value="1700">Xeon 48C</option>
+          </select></div>
+        <div class="field"><label for="ramSel">RAM</label>
+          <select id="ramSel">
+            <option value="1700" selected>512 GB</option>
+            <option value="3100">1 TB</option>
+            <option value="900">256 GB</option>
+          </select></div>
+        <div class="ctor-total">
+          <div><div class="micro">Итого</div><div class="price" id="ctorPrice">$6 400</div></div>
+          <button class="btn primary" id="ctorBuild">Собрать</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRAINING -->
+  <div class="panel" id="panel-training">
+    <div class="panel-head">
+      <h2>Обучение</h2><p>Конфигурация задачи и прогноз результата</p>
+      <span class="right">Кластер свободен · 353.4/374 кВт</span>
+    </div>
+    <div class="train-grid">
+      <div class="seg-groups" id="segGroups">
+        <div class="seg-group" data-group="task">
+          <div class="glabel"><span class="micro">Задача</span></div>
+          <div class="seg-row">
+            <button class="seg-btn">Классификация</button>
+            <button class="seg-btn active">Генерация</button>
+            <button class="seg-btn">Прогноз</button>
+          </div>
+        </div>
+        <div class="seg-group" data-group="size">
+          <div class="glabel"><span class="micro">Размер модели</span><span class="hint">+ RAM</span></div>
+          <div class="seg-row">
+            <button class="seg-btn" data-price="18400" data-ram="64 GB">7B</button>
+            <button class="seg-btn" data-price="32900" data-ram="128 GB">13B</button>
+            <button class="seg-btn active" data-price="92940" data-ram="256 GB">70B</button>
+            <button class="seg-btn" data-price="284000" data-ram="1 TB">405B</button>
+          </div>
+        </div>
+        <div class="seg-group" data-group="data">
+          <div class="glabel"><span class="micro">Датасет</span></div>
+          <div class="seg-row">
+            <button class="seg-btn active">Web-Text</button>
+            <button class="seg-btn">Code</button>
+            <button class="seg-btn">Научный</button>
+          </div>
+        </div>
+        <div class="seg-group" data-group="arch">
+          <div class="glabel"><span class="micro">Архитектура</span></div>
+          <div class="seg-row">
+            <button class="seg-btn" data-f="0.6">Gen1</button>
+            <button class="seg-btn" data-f="0.8">Gen2</button>
+            <button class="seg-btn active" data-f="1">Gen3</button>
+            <button class="seg-btn" data-f="1.35">Gen4</button>
+            <button class="seg-btn" data-f="1.8">Gen5</button>
+          </div>
+        </div>
+        <div class="seg-group" data-group="lr">
+          <div class="glabel"><span class="micro">LR · шаг обучения</span></div>
+          <div class="seg-row">
+            <button class="seg-btn">1e-4</button>
+            <button class="seg-btn active">3e-4</button>
+            <button class="seg-btn">1e-3</button>
+          </div>
+        </div>
+        <div class="seg-group" data-group="batch">
+          <div class="glabel"><span class="micro">Батч</span></div>
+          <div class="seg-row">
+            <button class="seg-btn">32</button>
+            <button class="seg-btn">64</button>
+            <button class="seg-btn active">128</button>
+            <button class="seg-btn">256</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="forecast">
+        <div class="forecast-top">
+          <div class="fc-big"><small>Прогноз&nbsp;&nbsp;</small><span id="fcAcc">≈99%</span></div>
+          <div class="chart-legend">
+            <span><i style="background:#818cf8"></i>Loss</span>
+            <span><i style="background:#c084fc"></i>Accuracy</span>
+          </div>
+        </div>
+        <canvas id="chart"></canvas>
+        <div class="checks">
+          <span><span class="ok">✓</span> Данных достаточно · 1.2T токенов</span>
+          <span><span class="ok">✓</span> Памяти хватает · <span id="fcRam">70B → 256 GB RAM</span></span>
+          <span><span class="ok">✓</span> ETA ≈ 4 ч 12 мин</span>
+        </div>
+      </div>
+    </div>
+    <div class="panel-foot">
+      <button class="btn primary train" id="trainBtn">Обучить модель за $92 940</button>
+    </div>
+  </div>
+
+  <!-- MODELS -->
+  <div class="panel" id="panel-models">
+    <div class="panel-head"><h2>Модели</h2><p>Обученные и развёрнутые модели</p><span class="right">3 модели · суммарно 96B параметров</span></div>
+    <div class="stub-grid">
+      <div class="stub-card"><h4>CreateAI-1</h4><div class="meta">Gen4 · 70B параметров<br>Accuracy 99.2% · статус: в проде</div>
+        <div class="foot"><span class="badge live">В проде</span><button class="btn" data-toast="Открыто: CreateAI-1">Открыть</button></div></div>
+      <div class="stub-card"><h4>Vision-X</h4><div class="meta">Gen3 · 13B параметров<br>Accuracy 97.8% · компьютерное зрение</div>
+        <div class="foot"><span class="badge ai">Gen3</span><button class="btn" data-toast="Открыто: Vision-X">Открыть</button></div></div>
+      <div class="stub-card"><h4>CodeForge</h4><div class="meta">Gen5 · 13B параметров<br>Дообучение: 68% · ETA 1 ч 40 мин</div>
+        <div class="foot"><span class="badge queue">Обучается</span><button class="btn" data-toast="Открыто: CodeForge">Открыть</button></div></div>
+    </div>
+  </div>
+
+  <!-- SCIENCE -->
+  <div class="panel" id="panel-science">
+    <div class="panel-head"><h2>Наука</h2><p>Исследования и оптимизации кластера</p><span class="right">5 активных направлений</span></div>
+    <div class="stub-grid">
+      <div class="stub-card"><h4>Теплообмен Gen2</h4><div class="meta">Прогнозная модель охлаждения<br>−8% энергопотребления зала</div>
+        <div class="foot"><span class="badge live">Активно</span><button class="btn" data-toast="Наука: Теплообмен Gen2">Подробнее</button></div></div>
+      <div class="stub-card"><h4>Сжатие весов FP8</h4><div class="meta">Квантование без потери качества<br>−42% VRAM · +18% throughput</div>
+        <div class="foot"><span class="badge ai">Эксперимент</span><button class="btn" data-toast="Наука: Сжатие весов FP8">Подробнее</button></div></div>
+      <div class="stub-card"><h4>Маршрутизация задач</h4><div class="meta">Планировщик под профиль нагрузки<br>+12% утилизации стоек</div>
+        <div class="foot"><span class="badge queue">Тестируется</span><button class="btn" data-toast="Наука: Маршрутизация задач">Подробнее</button></div></div>
+    </div>
+  </div>
+
+  <!-- ORDERS -->
+  <div class="panel" id="panel-orders">
+    <div class="panel-head"><h2>Заказы</h2><p>Покупки оборудования и комплектующих</p><span class="right">Оборот месяца: $1 284 000</span></div>
+    <div class="stub-grid">
+      <div class="stub-card"><h4>Заказ #4821</h4><div class="meta">4 × H100 · стойка R-14<br>$104 000 · ожидает сборки</div>
+        <div class="foot"><span class="badge queue">В очереди</span><button class="btn" data-toast="Заказ #4821 · в очереди">Статус</button></div></div>
+      <div class="stub-card"><h4>Заказ #4820</h4><div class="meta">TPU Pod · стойка R-5<br>$95 000 · установлен</div>
+        <div class="foot"><span class="badge live">Выполнен</span><button class="btn" data-toast="Заказ #4820 · выполнен">Статус</button></div></div>
+      <div class="stub-card"><h4>Заказ #4819</h4><div class="meta">Data-узел ×2 · стойка R-9<br>$3 800 · установлен</div>
+        <div class="foot"><span class="badge live">Выполнен</span><button class="btn" data-toast="Заказ #4819 · выполнен">Статус</button></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DOCK ===== -->
+<nav class="dockwrap">
+  <div class="dock" id="dock">
+    <button class="dock-btn" data-panel="servers"><span class="ic">▦</span><span class="lb">Серверы</span><span class="pip"></span></button>
+    <button class="dock-btn active" data-panel="racks"><span class="ic">⚙</span><span class="lb">Стойки</span><span class="pip"></span></button>
+    <button class="dock-btn" data-panel="training"><span class="ic">🧠</span><span class="lb">Обучение</span><span class="pip"></span></button>
+    <button class="dock-btn" data-panel="models"><span class="ic">📦</span><span class="lb">Модели</span><span class="pip"></span></button>
+    <button class="dock-btn" data-panel="science"><span class="ic">⚗</span><span class="lb">Наука</span><span class="pip"></span></button>
+    <button class="dock-btn" data-panel="orders"><span class="ic">🛒</span><span class="lb">Заказы</span><span class="pip"></span></button>
+  </div>
+</nav>
+
+<div class="toast" id="toast"><span class="t-ic">✓</span><span id="toastText"></span></div>
+
+<script>
+(function(){
+  "use strict";
+  var fmt = function(n){ return n.toLocaleString("ru-RU"); };
+  var $ = function(s){ return document.querySelector(s); };
+  var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  /* ---------- balance / toast ---------- */
+  var balance = 10431325;
+  var balEl = $("#balanceVal");
+  function renderBalance(){ balEl.textContent = "$" + fmt(balance); }
+  var toastTimer = null;
+  function toast(msg){
+    $("#toastText").textContent = msg;
+    var t = $("#toast"); t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2400);
+  }
+  setInterval(function(){ balance += 1555; renderBalance(); }, 1000);
+
+  /* ---------- racks data ---------- */
+  var SPECS = {
+    "TPU Pod":{name:"TPU×4", cores:128, mem:8192},
+    "H100×8":{name:"H100×8", cores:144, mem:640},
+    "RTX 4090×4":{name:"RTX 4090×4", cores:128, mem:96},
+    "MI300×4":{name:"MI300×4", cores:128, mem:768}
+  };
+  var racks = [
+    {id:"R-1", used:6, temp:38, type:"H100×8"},
+    {id:"R-2", used:5, temp:41, type:"RTX 4090×4"},
+    {id:"R-3", used:4, temp:84, type:"H100×8", crit:true},
+    {id:"R-4", used:6, temp:36, type:"MI300×4"},
+    {id:"R-5", used:6, temp:25, type:"TPU Pod"},
+    {id:"R-6", used:3, temp:29, type:"RTX 4090×4"},
+    {id:"R-7", used:6, temp:44, type:"H100×8"},
+    {id:"R-8", used:2, temp:27, type:"TPU Pod"},
+    {id:"R-9", used:5, temp:39, type:"RTX 4090×4"},
+    {id:"R-10",used:6, temp:33, type:"MI300×4"},
+    {id:"R-11",used:4, temp:31, type:"H100×8"},
+    {id:"R-12",used:6, temp:42, type:"RTX 4090×4"},
+    {id:"R-13",used:1, temp:24, type:"TPU Pod"},
+    {id:"R-14",used:5, temp:35, type:"H100×8"},
+    {id:"R-15",used:6, temp:38, type:"MI300×4"},
+    {id:"R-16",used:3, temp:28, type:"RTX 4090×4"},
+    {id:"R-17",used:6, temp:40, type:"H100×8"},
+    {id:"R-18",used:4, temp:32, type:"TPU Pod"}
+  ];
+  racks.forEach(function(r){
+    r.slots = [];
+    var sp = SPECS[r.type];
+    for(var i=0;i<6;i++){
+      r.slots.push(i < r.used
+        ? {name:sp.name, cores:sp.cores, mem:sp.mem, temp:r.temp + (i%3)-1, oc:0, state:"on"}
+        : {name:sp.name, cores:sp.cores, mem:sp.mem, temp:r.temp, oc:0, state:"empty"});
+    }
+    r.power = (r.used * (r.type==="TPU Pod" ? 3.1 : 2.7)).toFixed(1) + " кВт";
+  });
+
+  var grid = $("#rackGrid"), detail = $("#detail"), selected = "R-5";
+
+  function tempClass(t){ return t>=70 ? "crit" : (t>=40 ? "hot" : ""); }
+  function occupied(r){ return r.slots.filter(function(s){return s.state==="on";}).length; }
+
+  function renderTiles(){
+    grid.innerHTML = racks.map(function(r){
+      var occ = occupied(r), pct = Math.round(occ/6*100);
+      return '<button class="tile' + (r.crit ? " crit" : "") + (r.id===selected ? " active" : "") + '" data-rack="' + r.id + '">' +
+        '<div><div class="rid"><span>' + r.id + '</span>' +
+          (r.crit ? '<span class="crit-badge">ALERT</span>' : '<span class="type">' + r.type + '</span>') +
+        '</div><div class="slots-bar"><div class="slots-fill" style="width:' + pct + '%"></div></div></div>' +
+        '<div class="meta"><span><b>' + occ + '/6</b> занято</span><span class="temp ' + tempClass(r.temp) + '">' + r.temp + '°C</span></div>' +
+      '</button>';
+    }).join("");
+    $$(".tile").forEach(function(t){
+      t.addEventListener("click", function(){
+        selected = t.getAttribute("data-rack");
+        renderTiles(); renderDetail(true);
+      });
+    });
+  }
+
+  function renderDetail(animate){
+    var r = racks.filter(function(x){ return x.id===selected; })[0];
+    var occ = occupied(r);
+    var slotsHtml = r.slots.map(function(s, i){
+      if(s.state !== "on"){
+        return '<div class="slot empty"><div class="slot-top"><span class="slot-name">Слот свободен</span><span class="slot-idx">S-' + (i+1) + '</span></div>' +
+          '<div class="slot-spec">' + s.name + ' · не установлен</div></div>';
+      }
+      return '<div class="slot">' +
+        '<div class="slot-top"><span class="slot-name">' + s.name + '</span><span class="slot-idx">S-' + (i+1) + '</span></div>' +
+        '<div class="slot-spec">' + s.name + ' · ' + s.cores + 'C · ' + s.mem + 'GB · ' + s.temp + '°C · OC <b>' + s.oc + '%</b></div>' +
+        '<div class="slot-actions">' +
+          '<button class="btn" data-act="oc" data-i="' + i + '">OC▸</button>' +
+          '<button class="btn" data-act="remove" data-i="' + i + '">Снять</button>' +
+          '<button class="btn sell" data-act="sell" data-i="' + i + '">Продать +$46 500</button>' +
+        '</div></div>';
+    }).join("");
+
+    detail.innerHTML =
+      '<div class="detail-head"><div><h2>Стойка ' + r.id + '</h2><div class="sub">' + r.type + ' · зал A · ряд ' + Math.ceil(parseInt(r.id.slice(2))/6) + '</div></div>' +
+      (r.crit ? '<span class="status-pill warn">Перегрев</span>' : '<span class="status-pill">В работе</span>') + '</div>' +
+      '<div class="detail-metrics">' +
+        '<div class="dm"><div class="k">Занято</div><div class="v">' + occ + ' <small style="color:var(--faint)">/ 6</small></div></div>' +
+        '<div class="dm"><div class="k">Температура</div><div class="v" style="color:' + (r.temp>=70 ? "var(--red)" : "inherit") + '">' + r.temp + '°C</div></div>' +
+        '<div class="dm"><div class="k">Потребление</div><div class="v">' + r.power + '</div></div>' +
+      '</div>' +
+      '<div class="micro" style="margin-bottom:9px">Слоты · 6</div>' + slotsHtml;
+
+    if(animate){ detail.classList.remove("fade"); void detail.offsetWidth; detail.classList.add("fade"); }
+
+    $$("#detail .slot-actions .btn").forEach(function(b){
+      b.addEventListener("click", function(){
+        var i = +b.getAttribute("data-i"), act = b.getAttribute("data-act"), slot = r.slots[i];
+        if(act === "oc"){
+          slot.oc = Math.min(25, slot.oc + 5); slot.temp += 1;
+          toast(r.id + " · S-" + (i+1) + " · OC " + slot.oc + "%");
+        } else if(act === "remove"){
+          slot.state = "empty"; slot.oc = 0;
+          toast(r.id + " · S-" + (i+1) + " снят");
+        } else if(act === "sell"){
+          slot.state = "empty"; slot.oc = 0; balance += 46500; renderBalance();
+          toast("Продано +$46 500 · S-" + (i+1));
+        }
+        renderTiles(); renderDetail(false);
+      });
+    });
+  }
+  renderTiles(); renderDetail(false);
+
+  /* ---------- dock / panels ---------- */
+  var drawer = $("#drawer"), activePanel = "racks";
+  function openPanel(name){
+    activePanel = name;
+    $$(".dock-btn").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-panel")===name); });
+    if(name === "racks"){
+      drawer.classList.remove("open");
+      $$(".panel").forEach(function(p){ p.classList.remove("active"); });
+      return;
+    }
+    drawer.classList.add("open");
+    $$(".panel").forEach(function(p){ p.classList.toggle("active", p.id === "panel-" + name); });
+    if(name === "training"){ requestAnimationFrame(function(){ drawChart(currentForecast()); }); }
+  }
+  $$(".dock-btn").forEach(function(b){
+    b.addEventListener("click", function(){
+      var name = b.getAttribute("data-panel");
+      if(name === activePanel && name !== "racks"){ openPanel("racks"); }
+      else { openPanel(name); }
+    });
+  });
+
+  /* ---------- servers presets ---------- */
+  var presets = [
+    {name:"RTX 4090×4", spec:"4 GPU · 96 GB VRAM", tf:"330 TFLOPS", price:4500},
+    {name:"H100×8", spec:"8 GPU · 640 GB VRAM", tf:"990 TFLOPS", price:26000},
+    {name:"TPU Pod", spec:"TPU×4 · 8192 GB", tf:"920 TFLOPS", price:95000},
+    {name:"Data-узел", spec:"NVMe-массив · 30 TB", tf:"—", price:1900},
+    {name:"NVMe 7.68TB", spec:"Gen4 · 7 GB/s read", tf:"—", price:3200},
+    {name:"Чиллер", spec:"Охлаждение · 40 кВт", tf:"—", price:2400}
+  ];
+  $("#presets").innerHTML = presets.map(function(p){
+    return '<div class="preset"><div class="preset-top"><span class="preset-name">' + p.name + '</span><span class="preset-tf">' + p.tf + '</span></div>' +
+      '<div class="preset-spec">' + p.spec + '</div>' +
+      '<div class="preset-bot"><span class="preset-price">$' + fmt(p.price) + '</span>' +
+      '<button class="btn" data-buy="' + p.name + '" data-price="' + p.price + '">Купить</button></div></div>';
+  }).join("");
+  $$("[data-buy]").forEach(function(b){
+    b.addEventListener("click", function(){
+      balance -= +b.getAttribute("data-price"); renderBalance();
+      toast(b.getAttribute("data-buy") + " · −$" + fmt(+b.getAttribute("data-price")));
+    });
+  });
+
+  /* constructor */
+  function ctorTotal(){
+    var t = +$("#gpuSel").value + +$("#cpuSel").value + +$("#ramSel").value;
+    $("#ctorPrice").textContent = "$" + fmt(t);
+    return t;
+  }
+  ["gpuSel","cpuSel","ramSel"].forEach(function(id){ $("#"+id).addEventListener("change", ctorTotal); });
+  $("#ctorBuild").addEventListener("click", function(){
+    var t = ctorTotal(); balance -= t; renderBalance();
+    toast("Сервер собран · −$" + fmt(t));
+  });
+  ctorTotal();
+
+  /* ---------- training segments ---------- */
+  function segValue(group){
+    var btn = document.querySelector('.seg-group[data-group="' + group + '"] .seg-btn.active');
+    return btn ? btn : null;
+  }
+  function currentForecast(){
+    var sizeBtn = segValue("size"), archBtn = segValue("arch");
+    var size = sizeBtn ? sizeBtn.textContent : "70B";
+    var base = {"7B":88,"13B":92,"70B":96,"405B":97}[size] || 96;
+    var f = archBtn ? parseFloat(archBtn.getAttribute("data-f")) : 1;
+    return Math.min(99.4, base + (f-1)*3.2);
+  }
+  function updateTraining(){
+    var sizeBtn = segValue("size"), archBtn = segValue("arch");
+    var price = sizeBtn ? +sizeBtn.getAttribute("data-price") : 92940;
+    var f = archBtn ? parseFloat(archBtn.getAttribute("data-f")) : 1;
+    price = Math.round(price * f);
+    var fc = currentForecast();
+    $("#fcAcc").textContent = "≈" + (fc >= 99 ? "99%" : fc.toFixed(1) + "%");
+    if(sizeBtn) $("#fcRam").textContent = sizeBtn.textContent + " → " + sizeBtn.getAttribute("data-ram") + " RAM";
+    $("#trainBtn").textContent = "Обучить модель за $" + fmt(price);
+    drawChart(fc);
+  }
+  $$(".seg-group").forEach(function(g){
+    g.querySelectorAll(".seg-btn").forEach(function(b){
+      b.addEventListener("click", function(){
+        g.querySelectorAll(".seg-btn").forEach(function(x){ x.classList.remove("active"); });
+        b.classList.add("active");
+        updateTraining();
+      });
+    });
+  });
+  $("#trainBtn").addEventListener("click", function(){
+    toast("Задача в очереди · " + $("#trainBtn").textContent.replace("Обучить модель за ", ""));
+  });
+
+  /* ---------- chart ---------- */
+  var chart = $("#chart"), ctx = chart.getContext("2d");
+  function drawChart(accFinal){
+    if(!chart || chart.clientWidth === 0) return;
+    var dpr = window.devicePixelRatio || 1;
+    var w = chart.clientWidth, h = chart.clientHeight;
+    if(chart.width !== w*dpr){ chart.width = w*dpr; chart.height = h*dpr; }
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    var padL=6, padR=6, padT=10, padB=8;
+    var cw = w-padL-padR, ch = h-padT-padB;
+    ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
+    for(var g=0; g<=4; g++){
+      var y = padT + ch*g/4;
+      ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(padL+cw,y); ctx.stroke();
+    }
+    var N = 48, loss=[], acc=[];
+    for(var i=0;i<=N;i++){
+      var t = i/N;
+      loss.push(2.85*Math.exp(-3.4*t) + 0.1);
+      acc.push(38 + (accFinal-38)*(1-Math.exp(-2.6*t)));
+    }
+    function curve(data, min, max, color, width, fill){
+      ctx.beginPath();
+      data.forEach(function(v,i){
+        var x = padL + cw*i/N;
+        var y = padT + ch*(1-(v-min)/(max-min));
+        if(i===0) ctx.moveTo(x,y);
+        else{
+          var px = padL + cw*(i-1)/N;
+          var py = padT + ch*(1-(data[i-1]-min)/(max-min));
+          ctx.quadraticCurveTo(px, py, (px+x)/2, (py+y)/2);
+        }
+      });
+      var lastY = padT + ch*(1-(data[N]-min)/(max-min));
+      ctx.lineTo(padL+cw, lastY);
+      if(fill){
+        ctx.save();
+        ctx.lineTo(padL+cw, padT+ch); ctx.lineTo(padL, padT+ch); ctx.closePath();
+        var gr = ctx.createLinearGradient(0,padT,0,padT+ch);
+        gr.addColorStop(0,"rgba(129,140,248,.16)"); gr.addColorStop(1,"rgba(129,140,248,0)");
+        ctx.fillStyle = gr; ctx.fill(); ctx.restore();
+        ctx.beginPath();
+        data.forEach(function(v,i){
+          var x = padL + cw*i/N, y = padT + ch*(1-(v-min)/(max-min));
+          if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        });
+      }
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin="round"; ctx.lineCap="round";
+      ctx.stroke();
+    }
+    curve(loss, 0, 3, "#818cf8", 2, true);
+    curve(acc, 30, 100, "#c084fc", 2, false);
+    var ey = padT + ch*(1-(accFinal-30)/70);
+    ctx.beginPath(); ctx.arc(padL+cw-2, ey, 3.5, 0, Math.PI*2);
+    ctx.fillStyle = "#c084fc"; ctx.fill();
+    ctx.beginPath(); ctx.arc(padL+cw-2, ey, 8, 0, Math.PI*2);
+    ctx.strokeStyle = "rgba(192,132,252,.35)"; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  window.addEventListener("resize", function(){ if(activePanel==="training") drawChart(currentForecast()); });
+
+  /* stub buttons */
+  $$("[data-toast]").forEach(function(b){
+    b.addEventListener("click", function(){ toast(b.getAttribute("data-toast")); });
+  });
+
+  /* boot animation for chart if panel open later — draw on first open handled in openPanel */
+  renderBalance();
+})();
+</script>
+</body>
+</html>

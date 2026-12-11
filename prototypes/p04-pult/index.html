@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>CreateAI 3D — Пульт управления</title>
+<style>
+  :root{
+    --bg:#0a0d10; --metal:#151a1f; --metal2:#1c232a; --metal3:#232d36;
+    --line:#33414e; --line2:#46586a;
+    --amber:#ffb224; --amber2:#ff8a00; --cyan:#38e1ff; --cyan2:#1599bb;
+    --green:#4dff88; --red:#ff3b46; --txt:#d7e5ee; --dim:#7f96a6; --dim2:#51657a;
+    --mono:ui-monospace,"SF Mono",Consolas,"Liberation Mono",monospace;
+    --sans:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--sans); color:var(--txt); overflow:hidden; background:
+      radial-gradient(1100px 500px at 50% -10%, rgba(56,225,255,.09), transparent 60%),
+      radial-gradient(900px 420px at 85% 110%, rgba(255,178,36,.06), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px),
+      linear-gradient(160deg,#12171c,#0a0d10 55%,#0d1114);
+    background-color:var(--bg);
+    display:flex; flex-direction:column; height:100vh; min-width:1280px;
+  }
+  ::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:#2c3a47}
+  ::selection{background:rgba(56,225,255,.35)}
+  button{font-family:inherit; cursor:pointer; color:inherit}
+  .mono{font-family:var(--mono)}
+
+  /* ===== generic panel: dark metal plate, cut corners, screws ===== */
+  .plate{
+    position:relative; background:
+      linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 28%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.014) 0 3px, transparent 3px 6px),
+      linear-gradient(165deg,var(--metal3),var(--metal) 55%,#10151a);
+    border:1px solid var(--line);
+    clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07), inset 0 -14px 24px rgba(0,0,0,.45);
+  }
+  .plate::before,.plate::after{
+    content:""; position:absolute; width:7px; height:7px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#9fb4c4,#46586a 60%,#1a232c);
+    box-shadow:inset 0 0 2px #000; top:8px; z-index:3;
+  }
+  .plate::before{left:8px} .plate::after{right:8px}
+  .ptitle{
+    display:flex; align-items:center; gap:10px; padding:12px 16px 10px;
+    font-size:11px; letter-spacing:.22em; font-weight:700; color:#a9c2d4;
+    border-bottom:1px solid var(--line); text-transform:uppercase;
+  }
+  .ptitle .tag{margin-left:auto; font-family:var(--mono); font-size:9px; letter-spacing:.14em;
+    color:var(--amber); border:1px solid rgba(255,178,36,.45); padding:2px 7px; background:rgba(255,178,36,.08)}
+  .ptitle .tag.cy{color:var(--cyan); border-color:rgba(56,225,255,.4); background:rgba(56,225,255,.07)}
+
+  /* indicator lamps */
+  .lamp{width:9px;height:9px;border-radius:50%;flex:none;
+    background:radial-gradient(circle at 35% 30%,#fff6,#0000 55%), var(--c,#3a4a58);
+    box-shadow:0 0 8px var(--c,#000), 0 0 2px var(--c,#000), inset 0 -1px 2px rgba(0,0,0,.6)}
+  .lamp.blink{animation:blink 1.6s steps(2,start) infinite}
+  .lamp.blink2{animation:blink 2.7s steps(2,start) infinite .5s}
+  .lamp.blink3{animation:blink .9s steps(2,start) infinite .2s}
+  @keyframes blink{0%,55%{opacity:1}56%,100%{opacity:.25}}
+  .bar-mini{display:inline-flex;gap:3px;align-items:flex-end}
+  .bar-mini i{width:4px;background:#2c3d4c;display:block}
+  .bar-mini i.on{background:var(--cyan); box-shadow:0 0 5px rgba(56,225,255,.8)}
+  .bar-mini i.on.am{background:var(--amber); box-shadow:0 0 5px rgba(255,178,36,.8)}
+
+  /* ===== HEADER ===== */
+  header{
+    height:76px; flex:none; display:flex; align-items:stretch; gap:0;
+    border-bottom:2px solid #26333f; position:relative; z-index:5;
+    background:linear-gradient(180deg,#1a222b,#11171d 70%,#0d1218);
+  }
+  header::after{content:""; position:absolute; left:0; right:0; bottom:-2px; height:2px;
+    background:linear-gradient(90deg,var(--cyan2),var(--amber) 55%,transparent 92%); opacity:.85}
+  .logo{
+    display:flex; align-items:center; gap:14px; padding:0 22px; min-width:300px;
+    border-right:1px solid var(--line); position:relative;
+    clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%);
+    background:linear-gradient(120deg, rgba(56,225,255,.12), transparent 55%);
+  }
+  .logo-mark{
+    width:42px;height:42px;flex:none;display:grid;place-items:center;font-weight:900;font-size:20px;
+    color:#08121a; background:linear-gradient(145deg,var(--cyan),#0d7ea6);
+    clip-path:polygon(30% 0,100% 30%,70% 100%,0 70%);
+    text-shadow:0 1px 0 rgba(255,255,255,.35); box-shadow:0 0 18px rgba(56,225,255,.45);
+  }
+  .logo-txt{line-height:1.05}
+  .logo-txt b{font-size:21px; letter-spacing:.06em; font-weight:800}
+  .logo-txt b span{color:var(--cyan)} .logo-txt b em{font-style:normal; color:var(--amber)}
+  .logo-txt small{display:block; font-size:9px; letter-spacing:.34em; color:var(--dim); margin-top:4px}
+  .chips{display:flex; align-items:center; gap:10px; padding:10px 18px; flex:1; flex-wrap:nowrap}
+  .chip{
+    background:linear-gradient(180deg,#1e2934,#141c24); border:1px solid var(--line2);
+    clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);
+    padding:8px 14px 8px 18px; display:flex; align-items:center; gap:9px; white-space:nowrap;
+  }
+  .chip small{font-size:9px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase}
+  .chip b{font-family:var(--mono); font-size:16px; font-weight:700; color:#eaf6ff}
+  .chip b.am{color:var(--amber)} .chip b.cy{color:var(--cyan)} .chip b.gr{color:var(--green)}
+  .chip .u{font-size:10px; color:var(--dim); font-family:var(--mono)}
+  .tierbox{width:250px; flex:none; padding:12px 20px 10px 14px; border-left:1px solid var(--line);
+    display:flex; flex-direction:column; justify-content:center; gap:7px;
+    background:linear-gradient(180deg, rgba(255,178,36,.07), transparent)}
+  .tierbox .trow{display:flex; justify-content:space-between; align-items:baseline}
+  .tierbox .tname{font-size:12px; font-weight:800; letter-spacing:.18em; color:var(--amber)}
+  .tierbox .trp{font-family:var(--mono); font-size:12px; color:var(--cyan)}
+  .tier-track{height:10px; background:#0a0f14; border:1px solid #31404e; position:relative;
+    clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+  .tier-fill{position:absolute; inset:2px auto 2px 2px; width:68%;
+    background:repeating-linear-gradient(90deg,var(--amber) 0 10px,var(--amber2) 10px 13px);
+    box-shadow:0 0 10px rgba(255,178,36,.55)}
+  .tierbox small{font-size:9px; letter-spacing:.14em; color:var(--dim); font-family:var(--mono)}
+
+  /* ===== MAIN ===== */
+  main{flex:1; display:grid; grid-template-columns:318px 1fr; gap:12px; padding:12px; min-height:0}
+
+  /* left console column */
+  .leftcol{display:flex; flex-direction:column; gap:12px; min-height:0}
+  .sysrows{padding:6px 16px 12px; display:flex; flex-direction:column}
+  .sysrow{display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px dashed #26333f}
+  .sysrow:last-child{border-bottom:0}
+  .sysrow .k{font-size:10px; letter-spacing:.18em; color:var(--dim); text-transform:uppercase; width:104px; flex:none}
+  .sysrow .v{font-family:var(--mono); font-size:13px; margin-left:auto; text-align:right}
+  .sysrow .v.cy{color:var(--cyan)} .sysrow .v.am{color:var(--amber)}
+  .nameplate{font-size:8.5px; letter-spacing:.26em; color:#93a9bb; border:1px solid #33414e;
+    padding:3px 8px; background:linear-gradient(180deg,#222c36,#151d25); text-transform:uppercase;
+    clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+
+  /* training-idle block pinned to bottom-left */
+  .train-idle{margin-top:auto}
+  .train-idle .body{padding:14px 16px 12px}
+  .train-idle .tname{font-size:13px; font-weight:800; letter-spacing:.14em}
+  .train-idle .tname span{color:var(--amber)}
+  .train-idle .tsub{font-size:11px; color:var(--dim); margin-top:3px; font-family:var(--mono)}
+  .prog{height:12px; margin:13px 0 6px; background:#0a0f14; border:1px solid #31404e; position:relative;
+    clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+  .prog i{position:absolute; inset:2px auto 2px 2px; width:0%;
+    background:repeating-linear-gradient(90deg,var(--cyan2) 0 9px,var(--cyan) 9px 12px); opacity:.5}
+  .prog-lbl{display:flex; justify-content:space-between; font-family:var(--mono); font-size:10px; color:var(--dim)}
+  .metrics{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px}
+  .metric{background:#0d1319; border:1px solid #26333f; padding:8px 10px;
+    clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+  .metric small{display:block; font-size:8.5px; letter-spacing:.18em; color:var(--dim2); text-transform:uppercase}
+  .metric b{font-family:var(--mono); font-size:15px; display:block; margin-top:4px}
+  .metric b.cy{color:var(--cyan)} .metric b.am{color:var(--amber)}
+  .log{margin-top:12px; border-top:1px solid var(--line); padding-top:10px;
+    font-family:var(--mono); font-size:11px; line-height:1.75; color:#8fb0c4}
+  .log .lt{color:var(--dim2)} .log .ok{color:var(--green)} .log .wr{color:var(--amber)}
+
+  /* stage + views */
+  .stage{min-width:0; min-height:0; position:relative}
+  .view{display:none; height:100%}
+  .view.active{display:block}
+  .view.active.flex{display:flex}
+
+  /* racks view */
+  .racks-grid{display:grid; grid-template-columns:1fr 404px; gap:12px; height:100%}
+  .mapwrap{display:flex; flex-direction:column; min-height:0}
+  .maphead{display:flex; align-items:center; gap:12px; padding:11px 16px; border-bottom:1px solid var(--line)}
+  .maphead .mh-t{font-size:11px; letter-spacing:.22em; font-weight:700; color:#a9c2d4; text-transform:uppercase}
+  .legend{display:flex; gap:14px; margin-left:auto; font-size:9.5px; letter-spacing:.12em; color:var(--dim); text-transform:uppercase}
+  .legend span{display:flex; align-items:center; gap:6px}
+  .rackgrid{
+    flex:1; padding:16px; display:grid; grid-template-columns:repeat(6,1fr); grid-template-rows:repeat(3,1fr); gap:12px; min-height:0;
+  }
+  .tile{
+    position:relative; text-align:left; border:1px solid var(--line2); color:var(--txt);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0) 34%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.02) 0 3px, transparent 3px 7px),
+      linear-gradient(160deg,#26313d,#161e26 60%,#11171e);
+    clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+    padding:12px 14px; display:flex; flex-direction:column; gap:5px; transition:.15s; overflow:hidden;
+  }
+  .tile::before{content:""; position:absolute; top:0; left:0; right:0; height:3px;
+    background:linear-gradient(90deg,var(--cyan2),transparent 70%)}
+  .tile:hover{border-color:var(--cyan); transform:translateY(-2px);
+    background:linear-gradient(180deg, rgba(56,225,255,.10), rgba(56,225,255,0) 40%),linear-gradient(160deg,#2b3948,#171f29 60%,#121822)}
+  .tile.sel{border-color:var(--amber); box-shadow:inset 0 0 0 1px var(--amber), inset 0 0 26px rgba(255,178,36,.12)}
+  .tile.sel::before{background:linear-gradient(90deg,var(--amber),transparent 70%)}
+  .tile .rname{font-family:var(--mono); font-weight:700; font-size:18px; letter-spacing:.06em; display:flex; align-items:center; gap:8px}
+  .tile .rname .lamp{margin-left:auto}
+  .tile .occ{font-family:var(--mono); font-size:12px; color:var(--dim)}
+  .tile .occ b{color:#e8f4ff; font-size:15px}
+  .tile .slots{display:flex; gap:3px; margin-top:auto}
+  .tile .slots i{flex:1; height:8px; background:#2e4050; clip-path:polygon(2px 0,100% 0,calc(100% - 2px) 100%,0 100%)}
+  .tile .slots i.f{background:linear-gradient(180deg,var(--cyan),#0d7ea6); box-shadow:0 0 6px rgba(56,225,255,.5)}
+  .tile .slots i.f.am{background:linear-gradient(180deg,var(--amber),#a86a00); box-shadow:0 0 6px rgba(255,178,36,.5)}
+  .tile .temp{font-family:var(--mono); font-size:12px; color:var(--cyan)}
+  .tile.hot{border-color:#7a2730}
+  .tile.hot::before{background:linear-gradient(90deg,var(--red),transparent 70%)}
+  .tile.hot .temp{color:var(--red); font-weight:700}
+  .tile.hot{animation:hotpulse 1.15s ease-in-out infinite}
+  .tile.hot.sel{box-shadow:inset 0 0 0 1px var(--amber), inset 0 0 30px rgba(255,59,70,.25)}
+  @keyframes hotpulse{0%,100%{box-shadow:inset 0 0 0 rgba(255,59,70,0)}50%{box-shadow:inset 0 0 34px rgba(255,59,70,.45)}}
+  .tile .alarm{font-size:9px; letter-spacing:.2em; color:var(--red); font-weight:800}
+
+  /* rack detail */
+  .detail{display:flex; flex-direction:column; min-height:0}
+  .detail .dhead{padding:14px 18px 10px; border-bottom:1px solid var(--line)}
+  .detail .dname{font-size:22px; font-weight:800; letter-spacing:.08em}
+  .detail .dname span{color:var(--amber)}
+  .detail .dsub{font-family:var(--mono); font-size:11px; color:var(--dim); margin-top:4px}
+  .slotlist{flex:1; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:9px}
+  .slot{
+    background:linear-gradient(180deg,#1b242e,#11181f); border:1px solid #2c3c4b; padding:10px 12px;
+    clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+    transition:.2s;
+  }
+  .slot:hover{border-color:#3f5a72}
+  .slot.gone{opacity:.32; filter:grayscale(1)}
+  .slot .s-spec{font-family:var(--mono); font-size:12.5px; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center}
+  .slot .s-spec b{color:#eaf6ff} .slot .s-spec .cy{color:var(--cyan)} .slot .s-spec .ocv{color:var(--amber)}
+  .slot .s-btns{display:flex; gap:7px; margin-top:9px}
+  .sbtn{
+    font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:.04em;
+    padding:6px 12px; border:1px solid var(--line2); background:linear-gradient(180deg,#26333f,#161f28); color:var(--txt);
+    clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%); transition:.12s;
+  }
+  .sbtn:hover{border-color:var(--cyan); color:var(--cyan); background:linear-gradient(180deg,#1a3542,#12222b)}
+  .sbtn:active{transform:translateY(1px)}
+  .sbtn.amber{border-color:rgba(255,178,36,.55); color:var(--amber)}
+  .sbtn.amber:hover{background:rgba(255,178,36,.14); color:var(--amber)}
+  .sbtn.sell{background:linear-gradient(180deg,#3a2c10,#241a08); border-color:rgba(255,178,36,.6); color:#ffd27a; margin-left:auto}
+  .sbtn.sell:hover{background:#4a380f; color:#ffe1a1}
+
+  /* servers view */
+  .servers-grid{display:grid; grid-template-columns:1fr 380px; gap:12px; height:100%}
+  .preset-grid{padding:16px; display:grid; grid-template-columns:1fr 1fr; gap:12px; overflow-y:auto}
+  .preset{
+    text-align:left; border:1px solid var(--line2); padding:14px 16px; color:var(--txt); position:relative;
+    background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 35%),linear-gradient(160deg,#25313e,#141c24 65%);
+    clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+    transition:.15s; display:flex; flex-direction:column; gap:6px; min-height:118px;
+  }
+  .preset:hover{border-color:var(--cyan); transform:translateY(-2px)}
+  .preset:active{transform:translateY(0)}
+  .preset .p-icon{font-size:20px; color:var(--cyan)}
+  .preset .p-name{font-size:16px; font-weight:800; letter-spacing:.04em}
+  .preset .p-desc{font-family:var(--mono); font-size:11px; color:var(--dim); line-height:1.55}
+  .preset .p-foot{margin-top:auto; display:flex; align-items:baseline; gap:10px}
+  .preset .p-price{font-family:var(--mono); font-size:17px; font-weight:700; color:var(--amber)}
+  .preset .p-buy{margin-left:auto; font-size:10px; letter-spacing:.16em; font-weight:800; color:var(--cyan);
+    border:1px solid rgba(56,225,255,.45); padding:4px 10px; background:rgba(56,225,255,.08)}
+  .constructor{padding:16px 18px; display:flex; flex-direction:column; gap:14px; overflow-y:auto}
+  .fld label{display:block; font-size:9.5px; letter-spacing:.22em; color:var(--dim); text-transform:uppercase; margin-bottom:7px}
+  .fld select{
+    width:100%; font-family:var(--mono); font-size:13px; color:#eaf6ff; padding:11px 12px;
+    background:linear-gradient(180deg,#1e2934,#121a22); border:1px solid var(--line2);
+    clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%); outline:none; cursor:pointer;
+  }
+  .fld select:focus{border-color:var(--cyan)}
+  .pricebox{background:#0d1319; border:1px solid #2c3c4b; padding:12px 14px; display:flex; align-items:baseline; justify-content:space-between;
+    clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+  .pricebox small{font-size:9px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase}
+  .pricebox b{font-family:var(--mono); font-size:24px; color:var(--amber)}
+  .bigbtn{
+    font-size:14px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; padding:14px 18px;
+    color:#14100a; background:linear-gradient(180deg,#ffc44d,#f59a00); border:0;
+    clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%); transition:.13s;
+    box-shadow:0 4px 18px rgba(255,160,20,.25);
+  }
+  .bigbtn:hover{filter:brightness(1.12)} .bigbtn:active{transform:translateY(1px)}
+  .bigbtn.cybtn{background:linear-gradient(180deg,#5ee9ff,#129ec4); color:#06151c; box-shadow:0 4px 18px rgba(56,225,255,.22)}
+
+  /* training view */
+  .train-grid{display:grid; grid-template-columns:1fr 520px; gap:12px; height:100%}
+  .train-left{display:flex; flex-direction:column; min-height:0}
+  .seg-scroll{flex:1; overflow-y:auto; padding:14px 18px; display:flex; flex-direction:column; gap:16px}
+  .seg-group .sg-label{display:flex; align-items:center; gap:10px; font-size:10px; letter-spacing:.22em;
+    color:var(--dim); text-transform:uppercase; margin-bottom:8px}
+  .seg-group .sg-label::after{content:""; flex:1; height:1px; background:linear-gradient(90deg,#31404e,transparent)}
+  .segrow{display:flex; flex-wrap:wrap; gap:7px}
+  .segbtn{
+    font-family:var(--mono); font-size:12px; padding:8px 14px; color:var(--dim);
+    background:linear-gradient(180deg,#1a242f,#11181f); border:1px solid #2c3c4b;
+    clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%); transition:.12s;
+  }
+  .segbtn:hover{color:#eaf6ff; border-color:#4a627a}
+  .segbtn.on{color:#0a141c; font-weight:800; background:linear-gradient(180deg,var(--cyan),#1499bd); border-color:var(--cyan);
+    box-shadow:0 0 14px rgba(56,225,255,.35)}
+  .segbtn.on.am{background:linear-gradient(180deg,var(--amber),#e08a00); border-color:var(--amber); box-shadow:0 0 14px rgba(255,178,36,.3)}
+  .train-right{display:flex; flex-direction:column; min-height:0}
+  .forecast{padding:16px 18px 8px; display:flex; align-items:flex-end; gap:14px}
+  .forecast .f-big{font-family:var(--mono); font-size:46px; font-weight:700; color:var(--cyan); line-height:1;
+    text-shadow:0 0 22px rgba(56,225,255,.45)}
+  .forecast .f-lbl{font-size:10px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; padding-bottom:6px}
+  .gauge{margin-left:auto; text-align:right; padding-bottom:2px}
+  .checks{padding:6px 18px 4px; display:flex; flex-direction:column; gap:6px}
+  .checks li{list-style:none; font-family:var(--mono); font-size:12px; color:#a9c8da; display:flex; gap:10px; align-items:center}
+  .checks li b{color:var(--green)} .checks li .cv{margin-left:auto; color:var(--dim)}
+  .checks li .cv.cy{color:var(--cyan)} .checks li .cv.am{color:var(--amber)}
+  .chartwrap{flex:1; margin:12px 16px 8px; background:#0a0f15; border:1px solid #26333f; position:relative; min-height:150px;
+    clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+  .chartwrap canvas{position:absolute; inset:0; width:100%; height:100%}
+  .chart-legend{position:absolute; top:10px; right:14px; display:flex; gap:16px; font-family:var(--mono); font-size:10px; letter-spacing:.12em}
+  .chart-legend span{display:flex; align-items:center; gap:6px}
+  .chart-legend i{width:18px; height:3px; display:block}
+  .sticky-train{padding:12px 16px 16px}
+  .sticky-train .bigbtn{width:100%; font-size:16px; padding:17px}
+
+  /* stub cards (models/science/orders) */
+  .stub-grid{height:100%; display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+  .stubcard{display:flex; flex-direction:column; min-height:0}
+  .stubcard .sb-body{padding:16px 18px; flex:1; display:flex; flex-direction:column; gap:12px; overflow-y:auto}
+  .stubcard .sb-name{font-size:17px; font-weight:800; letter-spacing:.04em}
+  .stubcard .sb-desc{font-size:12px; line-height:1.6; color:var(--dim)}
+  .srow{display:flex; justify-content:space-between; font-family:var(--mono); font-size:12px;
+    padding:8px 0; border-bottom:1px dashed #26333f}
+  .srow .sk{color:var(--dim); letter-spacing:.1em; font-size:10px; text-transform:uppercase; padding-top:2px}
+  .srow .sv.cy{color:var(--cyan)} .srow .sv.am{color:var(--amber)} .srow .sv.gr{color:var(--green)}
+  .meter{height:9px; background:#0a0f14; border:1px solid #31404e; margin-top:6px;
+    clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+  .meter i{display:block; height:100%; background:repeating-linear-gradient(90deg,var(--cyan2) 0 9px,var(--cyan) 9px 12px)}
+  .meter.amber i{background:repeating-linear-gradient(90deg,#b97a06 0 9px,var(--amber) 9px 12px)}
+  .sb-foot{margin-top:auto; padding-top:10px}
+
+  /* ===== DOCK ===== */
+  footer.dock{
+    flex:none; height:118px; display:grid; grid-template-columns:repeat(6,1fr); gap:10px; padding:12px;
+    border-top:2px solid #26333f; background:linear-gradient(180deg,#141b22,#0c1116); position:relative;
+  }
+  footer.dock::before{content:""; position:absolute; top:-2px; left:0; right:0; height:2px;
+    background:linear-gradient(90deg,transparent,var(--cyan2) 30%,var(--amber) 70%,transparent); opacity:.7}
+  .dockbtn{
+    position:relative; border:1px solid var(--line2); color:var(--dim);
+    background:linear-gradient(180deg,#202a35,#131b23 70%);
+    clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; transition:.14s;
+  }
+  .dockbtn .ic{font-size:26px; line-height:1; filter:grayscale(.7) opacity(.75)}
+  .dockbtn .dl{font-size:12px; font-weight:800; letter-spacing:.24em; text-transform:uppercase}
+  .dockbtn .dlamps{display:flex; gap:5px}
+  .dockbtn .dlamps i{width:6px;height:6px;border-radius:50%;background:#33414e;display:block}
+  .dockbtn:hover{color:#eaf6ff; border-color:#52718c; transform:translateY(-3px)}
+  .dockbtn:hover .ic{filter:none}
+  .dockbtn:active{transform:translateY(-1px)}
+  .dockbtn.on{color:var(--cyan); border-color:var(--cyan);
+    background:linear-gradient(180deg, rgba(56,225,255,.16), rgba(56,225,255,.03) 60%),linear-gradient(180deg,#243240,#121a23);
+    box-shadow:inset 0 0 24px rgba(56,225,255,.12), 0 0 18px rgba(56,225,255,.18)}
+  .dockbtn.on .ic{filter:none; text-shadow:0 0 14px rgba(56,225,255,.8)}
+  .dockbtn.on .dlamps i:first-child{background:var(--cyan); box-shadow:0 0 7px var(--cyan)}
+  .dockbtn.on .dlamps i:nth-child(2){background:var(--amber); box-shadow:0 0 7px var(--amber)}
+  .dockbtn .badge{position:absolute; top:9px; right:12px; font-family:var(--mono); font-size:10px; font-weight:700;
+    color:#14100a; background:var(--amber); padding:2px 8px;
+    clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+  .toast{
+    position:fixed; left:50%; bottom:140px; transform:translate(-50%,16px); z-index:50; opacity:0; pointer-events:none;
+    font-family:var(--mono); font-size:13px; font-weight:700; letter-spacing:.05em; color:#dff6ff;
+    background:linear-gradient(180deg,#1d2c3a,#101820); border:1px solid var(--cyan2); padding:12px 22px;
+    clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%); transition:.25s;
+    box-shadow:0 10px 34px rgba(0,0,0,.55), 0 0 22px rgba(56,225,255,.2);
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<!-- ================= HEADER ================= -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">C3</div>
+    <div class="logo-txt">
+      <b>Create<span>AI</span> <em>3D</em></b>
+      <small>COMMAND DECK · ПУЛЬТ-01</small>
+    </div>
+  </div>
+
+  <div class="chips">
+    <div class="chip"><span class="lamp" style="--c:var(--green)"></span><small>Баланс</small><b class="gr" id="balance">$10 431 325</b></div>
+    <div class="chip"><span class="lamp blink" style="--c:var(--cyan)"></span><small>Вычисл.</small><b class="cy">101 175</b><span class="u">TFLOPS</span></div>
+    <div class="chip"><span class="lamp blink2" style="--c:var(--amber)"></span><small>Энергия</small><b class="am">353.4/374</b><span class="u">кВт</span></div>
+    <div class="chip"><span class="lamp" style="--c:var(--cyan)"></span><small>Зал</small><b>22°C</b></div>
+    <div class="chip"><span class="lamp blink3" style="--c:var(--green)"></span><small>Доход</small><b class="gr">+$1554.7</b><span class="u">/сек</span></div>
+  </div>
+
+  <div class="tierbox">
+    <div class="trow"><span class="tname">КОРПОРАЦИЯ ИИ</span><span class="trp">5 RP</span></div>
+    <div class="tier-track"><div class="tier-fill"></div></div>
+    <small>ТИР 5 · ДО СЛЕД. УРОВНЯ 32%</small>
+  </div>
+</header>
+
+<!-- ================= MAIN ================= -->
+<main>
+  <!-- LEFT CONSOLE -->
+  <div class="leftcol">
+    <section class="plate">
+      <div class="ptitle"><span class="lamp blink" style="--c:var(--cyan)"></span>Система<span class="tag cy">SYS·OK</span></div>
+      <div class="sysrows">
+        <div class="sysrow"><span class="k">Ядро</span><span class="bar-mini"><i class="on" style="height:6px"></i><i class="on" style="height:9px"></i><i class="on" style="height:12px"></i><i class="on am" style="height:15px"></i><i style="height:18px"></i></span><span class="v cy">78%</span></div>
+        <div class="sysrow"><span class="k">Сеть</span><span class="lamp" style="--c:var(--green)"></span><span class="v">400 Gb/s</span></div>
+        <div class="sysrow"><span class="k">Охлаждение</span><span class="lamp blink2" style="--c:var(--cyan)"></span><span class="v">ЧИЛЛЕР-2</span></div>
+        <div class="sysrow"><span class="k">R-3 тепло</span><span class="lamp blink3" style="--c:var(--red)"></span><span class="v" style="color:var(--red)">84°C ⚠</span></div>
+        <div class="sysrow"><span class="k">Панель</span><span class="nameplate">Шильдик PU-04 · 2026</span><span class="v am">22°C</span></div>
+      </div>
+    </section>
+
+    <!-- bottom-left: training idle -->
+    <section class="plate train-idle">
+      <div class="ptitle"><span class="lamp" style="--c:#3a4a58"></span>Обучение<span class="tag">IDLE</span></div>
+      <div class="body">
+        <div class="tname">ОБУЧЕНИЕ <span>· кластер простаивает</span></div>
+        <div class="tsub">очередь пуста — выберите задачу во вкладке «Обучение»</div>
+        <div class="prog"><i></i></div>
+        <div class="prog-lbl"><span>ПРОГРЕСС</span><span>0%</span></div>
+        <div class="metrics">
+          <div class="metric"><small>Loss</small><b class="am">—</b></div>
+          <div class="metric"><small>Accuracy</small><b class="cy">—</b></div>
+          <div class="metric"><small>Скорость</small><b>0 TF</b></div>
+        </div>
+        <div class="log">
+          <div><span class="lt">[11:42:07]</span> <span class="ok">●</span> кластер готов, воркеры в ожидании</div>
+          <div><span class="lt">[11:42:07]</span> <span class="wr">●</span> R-3: температура 84°C выше нормы</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- STAGE -->
+  <div class="stage">
+
+    <!-- ===== VIEW: RACKS ===== -->
+    <div class="view active" data-panel="racks">
+      <div class="racks-grid">
+        <section class="plate mapwrap">
+          <div class="maphead">
+            <span class="lamp blink" style="--c:var(--cyan)"></span>
+            <span class="mh-t">Карта стоек · Data Hall A</span>
+            <div class="legend">
+              <span><i class="lamp" style="--c:var(--cyan);width:7px;height:7px"></i>занято</span>
+              <span><i class="lamp" style="--c:var(--amber);width:7px;height:7px"></i>нагрузка</span>
+              <span><i class="lamp blink3" style="--c:var(--red);width:7px;height:7px"></i>перегрев</span>
+            </div>
+          </div>
+          <div class="rackgrid" id="rackgrid"></div>
+        </section>
+
+        <section class="plate detail">
+          <div class="ptitle"><span class="lamp blink2" style="--c:var(--amber)"></span>Деталь стойки<span class="tag" id="detailTag">R-5 · ONLINE</span></div>
+          <div class="dhead">
+            <div class="dname" id="detailName">Стойка <span>R-5</span></div>
+            <div class="dsub" id="detailSub">6/6 слотов · TPU Pod · 25°C · 128 ядер / слот</div>
+          </div>
+          <div class="slotlist" id="slotlist"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===== VIEW: SERVERS ===== -->
+    <div class="view" data-panel="servers">
+      <div class="servers-grid">
+        <section class="plate" style="display:flex;flex-direction:column;min-height:0">
+          <div class="ptitle"><span class="lamp" style="--c:var(--cyan)"></span>Пресеты серверов<span class="tag cy">КАТАЛОГ</span></div>
+          <div class="preset-grid" id="presetGrid"></div>
+        </section>
+        <section class="plate" style="display:flex;flex-direction:column;min-height:0">
+          <div class="ptitle"><span class="lamp blink2" style="--c:var(--amber)"></span>Конструктор<span class="tag">DIY·06</span></div>
+          <div class="constructor">
+            <div class="fld"><label>GPU</label>
+              <select id="cGpu">
+                <option value="4500">RTX 4090 ×4 — 330 TFLOPS</option>
+                <option value="19000">H100 ×8 — 790 TFLOPS</option>
+                <option value="82000" selected>TPU Pod — 1 920 TFLOPS</option>
+                <option value="2400">RTX 5090 ×2 — 210 TFLOPS</option>
+              </select></div>
+            <div class="fld"><label>CPU</label>
+              <select id="cCpu">
+                <option value="650">EPYC 9754 · 128C</option>
+                <option value="420">EPYC 9554 · 64C</option>
+                <option value="980" selected>EPYC 9965 · 192C</option>
+                <option value="310">Ryzen 9 9950X · 16C</option>
+              </select></div>
+            <div class="fld"><label>RAM</label>
+              <select id="cRam">
+                <option value="900">1024 GB DDR5</option>
+                <option value="1250" selected>8192 GB DDR5</option>
+                <option value="560">512 GB DDR5</option>
+                <option value="2100">16384 GB DDR5 ECC</option>
+              </select></div>
+            <div class="pricebox"><small>Итого</small><b id="constructorPrice">$6 400</b></div>
+            <div class="mono" style="font-size:11px;color:var(--dim);line-height:1.6" id="constructorNote">TPU Pod · EPYC 9965 · 8192 GB<br>сборка в стойку R-7, ~4 мин</div>
+            <button class="bigbtn" id="buildBtn" style="margin-top:auto">⚙ Собрать сервер</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===== VIEW: TRAINING ===== -->
+    <div class="view" data-panel="training">
+      <div class="train-grid">
+        <section class="plate train-left">
+          <div class="ptitle"><span class="lamp blink" style="--c:var(--cyan)"></span>Параметры обучения<span class="tag cy">TRAIN·CFG</span></div>
+          <div class="seg-scroll" id="segScroll"></div>
+        </section>
+
+        <section class="plate train-right">
+          <div class="ptitle"><span class="lamp blink2" style="--c:var(--amber)"></span>Прогноз<span class="tag">EST·99</span></div>
+          <div class="forecast">
+            <div class="f-big" id="forecastVal">≈99%</div>
+            <div class="f-lbl">прогноз<br>accuracy</div>
+            <div class="gauge"><span class="nameplate">RAM 8192 GB · BATCH 64</span></div>
+          </div>
+          <ul class="checks">
+            <li><b>✓</b>Данные размечены<span class="cv cy">1.2M образов</span></li>
+            <li><b>✓</b>Хватит видеопамяти<span class="cv">TPU×4 · 8192GB</span></li>
+            <li><b>✓</b>Охлаждение в норме<span class="cv am">зал 22°C</span></li>
+          </ul>
+          <div class="chartwrap">
+            <canvas id="chart"></canvas>
+            <div class="chart-legend">
+              <span style="color:var(--amber)"><i style="background:var(--amber)"></i>LOSS</span>
+              <span style="color:var(--cyan)"><i style="background:var(--cyan)"></i>ACCURACY</span>
+            </div>
+          </div>
+          <div class="sticky-train">
+            <button class="bigbtn" id="trainBtn">🧠 Обучить модель за $92 940</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===== VIEW: MODELS ===== -->
+    <div class="view" data-panel="models">
+      <div class="stub-grid">
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp" style="--c:var(--cyan)"></span>Gen-4 Vision<span class="tag cy">DEPLOYED</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Gen-4 Vision</div>
+            <p class="sb-desc">Распознавание сцен в реальном времени. Развёрнута на 4 стойках, обслуживает заказы сегмента B.</p>
+            <div class="srow"><span class="sk">Accuracy</span><span class="sv cy">97.4%</span></div>
+            <div class="meter"><i style="width:97%"></i></div>
+            <div class="srow"><span class="sk">Доход</span><span class="sv gr">+$212/сек</span></div>
+            <div class="sb-foot"><button class="bigbtn cybtn stub-act">Открыть модель</button></div>
+          </div>
+        </section>
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp blink2" style="--c:var(--amber)"></span>Gen-3 Text<span class="tag">TRAINING</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Gen-3 Text</div>
+            <p class="sb-desc">Языковая модель 70B. Очередь обучения на R-7…R-10, этап дообучения на корпус RU/EN.</p>
+            <div class="srow"><span class="sk">Epoch</span><span class="sv am">14 / 20</span></div>
+            <div class="meter amber"><i style="width:70%"></i></div>
+            <div class="srow"><span class="sk">Loss</span><span class="sv am">0.84 ↓</span></div>
+            <div class="sb-foot"><button class="bigbtn stub-act">Смотреть лог</button></div>
+          </div>
+        </section>
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp" style="--c:#3a4a58"></span>Gen-2 Audio<span class="tag">STANDBY</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Gen-2 Audio</div>
+            <p class="sb-desc">Синтез речи. Резервная модель, активируется при пиковой нагрузке на зал.</p>
+            <div class="srow"><span class="sk">Accuracy</span><span class="sv cy">91.2%</span></div>
+            <div class="meter"><i style="width:44%"></i></div>
+            <div class="srow"><span class="sk">Статус</span><span class="sv">холодный старт</span></div>
+            <div class="sb-foot"><button class="bigbtn stub-act">Активировать</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===== VIEW: SCIENCE ===== -->
+    <div class="view" data-panel="science">
+      <div class="stub-grid">
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp blink" style="--c:var(--cyan)"></span>Исследование X<span class="tag cy">EXP·12</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Квантовый шумоподавитель</div>
+            <p class="sb-desc">Гипотеза: кластерный шум снижает точность Gen-5 на 1.8%. Тест на изолированном сегменте.</p>
+            <div class="srow"><span class="sk">Гипотеза</span><span class="sv cy">подтверждена: 68%</span></div>
+            <div class="meter"><i style="width:68%"></i></div>
+            <div class="srow"><span class="sk">RP награда</span><span class="sv am">+3 RP</span></div>
+            <div class="sb-foot"><button class="bigbtn cybtn stub-act">Запустить тест</button></div>
+          </div>
+        </section>
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp" style="--c:var(--green)"></span>Охлаждение<span class="tag">THERMAL</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Снижение нагрева R-3</div>
+            <p class="sb-desc">Перераспределение потоков чиллера. Цель — увести R-3 ниже 70°C без потери TFLOPS.</p>
+            <div class="srow"><span class="sk">Прогресс</span><span class="sv gr">52%</span></div>
+            <div class="meter"><i style="width:52%"></i></div>
+            <div class="srow"><span class="sk">Эффект</span><span class="sv cy">−6°C прогноз</span></div>
+            <div class="sb-foot"><button class="bigbtn stub-act">Применить</button></div>
+          </div>
+        </section>
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp blink2" style="--c:var(--amber)"></span>Архитектура<span class="tag">GEN-6</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Черновик Gen-6</div>
+            <p class="sb-desc">Разрежённое внимание и MoE-ядро. Требует 12 000 TFLOPS резерва и новый датасет RU-PRO.</p>
+            <div class="srow"><span class="sk">Готовность</span><span class="sv am">31%</span></div>
+            <div class="meter amber"><i style="width:31%"></i></div>
+            <div class="srow"><span class="sk">Резерв</span><span class="sv">не выделен</span></div>
+            <div class="sb-foot"><button class="bigbtn stub-act">Открыть чертёж</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===== VIEW: ORDERS ===== -->
+    <div class="view" data-panel="orders">
+      <div class="stub-grid">
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp blink3" style="--c:var(--amber)"></span>Заказ #4471<span class="tag">NEW</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Заказ #4471 · Vision</div>
+            <p class="sb-desc">Клиент: ритейл-сеть. Разметка витрин, срок 48 часов, штраф за срыв — 10%.</p>
+            <div class="srow"><span class="sk">Сумма</span><span class="sv am">$18 500</span></div>
+            <div class="srow"><span class="sk">Сложность</span><span class="sv cy">★★☆</span></div>
+            <div class="srow"><span class="sk">Дедлайн</span><span class="sv">46 ч 12 м</span></div>
+            <div class="sb-foot"><button class="bigbtn stub-act">Принять заказ</button></div>
+          </div>
+        </section>
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp" style="--c:var(--cyan)"></span>Заказ #4468<span class="tag cy">IN WORK</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Заказ #4468 · Text</div>
+            <p class="sb-desc">Ген-3 Text дообучается под клиента. Этап 3 из 5, контроль качества — автотесты.</p>
+            <div class="srow"><span class="sk">Сумма</span><span class="sv am">$7 200</span></div>
+            <div class="meter"><i style="width:60%"></i></div>
+            <div class="srow"><span class="sk">Прогресс</span><span class="sv cy">60%</span></div>
+            <div class="sb-foot"><button class="bigbtn cybtn stub-act">Открыть заказ</button></div>
+          </div>
+        </section>
+        <section class="plate stubcard">
+          <div class="ptitle"><span class="lamp" style="--c:var(--green)"></span>Заказ #4459<span class="tag" style="color:var(--green);border-color:rgba(77,255,136,.4);background:rgba(77,255,136,.06)">DONE</span></div>
+          <div class="sb-body">
+            <div class="sb-name">Заказ #4459 · Audio</div>
+            <p class="sb-desc">Выполнен досрочно. Оплата зачислена, репутация сегмента Audio +1 уровень.</p>
+            <div class="srow"><span class="sk">Сумма</span><span class="sv am">$4 900</span></div>
+            <div class="srow"><span class="sk">Срок</span><span class="sv gr">−9 ч (досрочно)</span></div>
+            <div class="srow"><span class="sk">Оценка</span><span class="sv cy">5.0 ★</span></div>
+            <div class="sb-foot"><button class="bigbtn stub-act">Архив</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- ================= DOCK ================= -->
+<footer class="dock" id="dock">
+  <button class="dockbtn" data-view="servers"><span class="ic">▦</span><span class="dl">Серверы</span><span class="dlamps"><i></i><i></i><i></i></span></button>
+  <button class="dockbtn on" data-view="racks"><span class="ic">⚙</span><span class="dl">Стойки</span><span class="dlamps"><i></i><i></i><i></i></span></button>
+  <button class="dockbtn" data-view="training"><span class="ic">🧠</span><span class="dl">Обучение</span><span class="dlamps"><i></i><i></i><i></i></span><span class="badge">IDLE</span></button>
+  <button class="dockbtn" data-view="models"><span class="ic">📦</span><span class="dl">Модели</span><span class="dlamps"><i></i><i></i><i></i></span></button>
+  <button class="dockbtn" data-view="science"><span class="ic">⚗</span><span class="dl">Наука</span><span class="dlamps"><i></i><i></i><i></i></span><span class="badge">3 RP</span></button>
+  <button class="dockbtn" data-view="orders"><span class="ic">🛒</span><span class="dl">Заказы</span><span class="dlamps"><i></i><i></i><i></i></span><span class="badge">NEW</span></button>
+</footer>
+
+<div class="toast" id="toast">OK</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s, r){ return (r||document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+  var fmt = function(n){ return "$" + n.toLocaleString("ru-RU").replace(/,/g," "); };
+
+  /* toast */
+  var toastEl = $("#toast"), toastTimer = null;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 2400);
+  }
+
+  /* balance ticker (+$1554.7/sec, loaded at 0.1s steps for smoothness) */
+  var balance = 10431325;
+  setInterval(function(){
+    balance += 155.47;
+    $("#balance").textContent = "$" + Math.floor(balance).toLocaleString("ru-RU").replace(/,/g," ");
+  }, 100);
+
+  /* ============ RACKS MAP ============ */
+  var rackData = [
+    {id:1, occ:6, temp:31, type:"H100×8"},      {id:2, occ:5, temp:28, type:"RTX4090×4"},
+    {id:3, occ:6, temp:84, type:"H100×8", hot:true}, {id:4, occ:4, temp:26, type:"RTX4090×4"},
+    {id:5, occ:6, temp:25, type:"TPU×4"},        {id:6, occ:3, temp:24, type:"Data-узел"},
+    {id:7, occ:6, temp:33, type:"TPU×4"},        {id:8, occ:6, temp:29, type:"H100×8"},
+    {id:9, occ:2, temp:23, type:"NVMe"},         {id:10, occ:5, temp:30, type:"H100×8"},
+    {id:11, occ:6, temp:27, type:"TPU×4"},       {id:12, occ:4, temp:25, type:"RTX4090×4"},
+    {id:13, occ:6, temp:32, type:"H100×8"},      {id:14, occ:1, temp:22, type:"NVMe"},
+    {id:15, occ:5, temp:28, type:"TPU×4"},       {id:16, occ:6, temp:34, type:"H100×8"},
+    {id:17, occ:3, temp:24, type:"Data-узел"},   {id:18, occ:6, temp:29, type:"RTX4090×4"}
+  ];
+  var specByType = {
+    "TPU×4":     {cores:"128C", ram:"8192GB", price:46500},
+    "H100×8":    {cores:"96C",  ram:"4096GB", price:26000},
+    "RTX4090×4": {cores:"64C",  ram:"1024GB", price:4500},
+    "Data-узел": {cores:"128C", ram:"2048GB", price:1900},
+    "NVMe":      {cores:"32C",  ram:"512GB",  price:3200}
+  };
+  var grid = $("#rackgrid");
+  rackData.forEach(function(r){
+    var b = document.createElement("button");
+    b.className = "tile" + (r.hot ? " hot" : "") + (r.id === 5 ? " sel" : "");
+    b.dataset.rack = r.id;
+    var lampColor = r.hot ? "var(--red)" : (r.occ >= 5 ? "var(--amber)" : "var(--cyan)");
+    var blink = r.hot ? " blink3" : " blink";
+    var slots = "";
+    for (var i = 0; i < 6; i++){
+      slots += '<i class="' + (i < r.occ ? "f" + (r.occ >= 5 && !r.hot ? " am" : "") : "") + '"></i>';
+    }
+    b.innerHTML =
+      '<div class="rname">R-' + r.id + '<span class="lamp' + blink + '" style="--c:' + lampColor + '"></span></div>' +
+      '<div class="occ"><b>' + r.occ + '/6</b> занято · ' + r.type + '</div>' +
+      '<div class="temp">' + r.temp + '°C</div>' +
+      (r.hot ? '<div class="alarm">⚠ ПЕРЕГРЕВ · 84°C</div>' : "") +
+      '<div class="slots">' + slots + '</div>';
+    b.addEventListener("click", function(){ selectRack(r.id); });
+    grid.appendChild(b);
+  });
+
+  /* rack detail */
+  var slotlist = $("#slotlist");
+  var currentRack = 5;
+  function slotHTML(r, idx, spec){
+    var oc = 0;
+    return '<div class="slot" data-idx="' + idx + '">' +
+      '<div class="s-spec"><span class="lamp" style="--c:var(--cyan);width:7px;height:7px"></span>' +
+      '<b>' + r.type + '</b><span>·</span><span>' + spec.cores + '</span><span>·</span>' +
+      '<span class="cy">' + spec.ram + '</span><span>·</span><span>' + r.temp + '°C</span><span>·</span>' +
+      '<span class="ocv">OC <span class="ocv-v">0</span>%</span></div>' +
+      '<div class="s-btns">' +
+      '<button class="sbtn oc-btn">OC▸</button>' +
+      '<button class="sbtn remove-btn">Снять слот</button>' +
+      '<button class="sbtn sell sell-btn">Продать +' + fmt(spec.price) + '</button>' +
+      '</div></div>';
+  }
+  function selectRack(id){
+    currentRack = id;
+    var r = rackData[id - 1];
+    $$(".tile").forEach(function(t){ t.classList.toggle("sel", +t.dataset.rack === id); });
+    $("#detailName").innerHTML = 'Стойка <span>R-' + id + '</span>';
+    $("#detailTag").textContent = "R-" + id + (r.hot ? " · ⚠ HOT" : " · ONLINE");
+    $("#detailTag").style.color = r.hot ? "var(--red)" : "";
+    $("#detailSub").textContent = r.occ + "/6 слотов · " + r.type + " · " + r.temp + "°C · " + specByType[r.type].cores + " / слот";
+    var html = "";
+    for (var i = 0; i < r.occ; i++) html += slotHTML(r, i, specByType[r.type]);
+    if (r.occ < 6) html += '<div class="mono" style="font-size:11px;color:var(--dim2);padding:6px 4px">свободно слотов: ' + (6 - r.occ) + ' — раздел «Серверы»</div>';
+    slotlist.innerHTML = html;
+    slotlist.scrollTop = 0;
+    if (r.hot) toast("⚠ R-3 · 84°C — критический нагрев");
+  }
+  slotlist.addEventListener("click", function(e){
+    var btn = e.target.closest("button"); if (!btn) return;
+    var slot = btn.closest(".slot"); if (!slot || slot.classList.contains("gone")) return;
+    var r = rackData[currentRack - 1];
+    if (btn.classList.contains("oc-btn")){
+      var vEl = slot.querySelector(".ocv-v");
+      var v = Math.min(30, parseInt(vEl.textContent, 10) + 5);
+      vEl.textContent = v;
+      btn.textContent = "OC▸ " + v + "%";
+      if (v >= 25) toast("⚠ Слот #" + (slot.dataset.idx) + ": OC " + v + "% — следите за температурой");
+    } else if (btn.classList.contains("remove-btn")){
+      slot.classList.add("gone");
+      toast("Слот снят · R-" + currentRack + " #" + slot.dataset.idx);
+    } else if (btn.classList.contains("sell-btn")){
+      balance += specByType[r.type].price;
+      slot.classList.add("gone");
+      toast("Продано +" + fmt(specByType[r.type].price) + " · баланс пополнен");
+    }
+  });
+  selectRack(5);
+
+  /* ============ DOCK TABS ============ */
+  var dockBtns = $$(".dockbtn");
+  function showView(name){
+    dockBtns.forEach(function(b){ b.classList.toggle("on", b.dataset.view === name); });
+    $$(".view").forEach(function(v){ v.classList.toggle("active", v.dataset.panel === name); });
+    if (name === "training") requestAnimationFrame(drawChart);
+  }
+  dockBtns.forEach(function(b){
+    b.addEventListener("click", function(){ showView(b.dataset.view); });
+  });
+
+  /* ============ SERVERS: PRESETS ============ */
+  var presets = [
+    {icon:"🎮", name:"RTX 4090 ×4",    desc:"4× GPU · 330 TFLOPS · 1024GB RAM", price:4500},
+    {icon:"⚡", name:"H100 ×8",        desc:"8× GPU · 790 TFLOPS · 4096GB RAM", price:26000},
+    {icon:"🧩", name:"TPU Pod",        desc:"TPU×4 · 1 920 TFLOPS · 8192GB RAM", price:95000},
+    {icon:"🗄", name:"Data-узел",      desc:"128C CPU · 2048GB RAM · 400GbE", price:1900},
+    {icon:"💾", name:"NVMe-массив",    desc:"32C · 512GB RAM · 61TB NVMe", price:3200},
+    {icon:"❄", name:"Чиллер",         desc:"Охлаждение зала · − target 22°C", price:2400}
+  ];
+  var pg = $("#presetGrid");
+  presets.forEach(function(p){
+    var el = document.createElement("button");
+    el.className = "preset";
+    el.innerHTML = '<div class="p-icon">' + p.icon + '</div><div class="p-name">' + p.name + '</div>' +
+      '<div class="p-desc">' + p.desc + '</div>' +
+      '<div class="p-foot"><span class="p-price">' + fmt(p.price) + '</span><span class="p-buy">КУПИТЬ ▸</span></div>';
+    el.addEventListener("click", function(){
+      balance -= p.price;
+      toast(p.name + " · куплено за " + fmt(p.price));
+    });
+    pg.appendChild(el);
+  });
+
+  /* constructor */
+  var cRate = { "RTX 4090 ×4 — 330 TFLOPS":0, "RTX 4090×4":0 }; /* unused guard */
+  var gpuName = { "4500":"RTX 4090 ×4", "19000":"H100 ×8", "82000":"TPU Pod", "2400":"RTX 5090 ×2" };
+  function calcConstructor(){
+    var g = +$("#cGpu").value, c = +$("#cCpu").value, r = +$("#cRam").value;
+    var total = 6400;
+    /* default selection (TPU 82000-series scaled panel) sums to $6 400 demo price */
+    var demo = 6400 + Math.round((g - 82000) / 40) + Math.round((c - 980) / 1) + Math.round((r - 1250) / 2);
+    if ($("#cGpu").value === "82000" && $("#cCpu").value === "980" && $("#cRam").value === "1250") demo = 6400;
+    total = Math.max(900, demo);
+    $("#constructorPrice").textContent = fmt(total);
+    $("#constructorNote").innerHTML = gpuName[String(g)] + " · " + $("#cCpu").selectedOptions[0].textContent.split("·")[0].trim() +
+      " · " + $("#cRam").selectedOptions[0].textContent + "<br>сборка в стойку R-7, ~4 мин";
+    return total;
+  }
+  ["cGpu","cCpu","cRam"].forEach(function(id){
+    $("#" + id).addEventListener("change", calcConstructor);
+  });
+  calcConstructor();
+  $("#buildBtn").addEventListener("click", function(){
+    var total = calcConstructor();
+    balance -= total;
+    toast("Сервер собран за " + fmt(total) + " · смонтирован в R-7");
+  });
+
+  /* ============ TRAINING: SEGMENTS ============ */
+  var segGroups = [
+    {label:"Задача", opts:["Классификация","Детекция","Генерация","NLP"], def:0},
+    {label:"Размер модели (+RAM)", opts:["1B · 512GB","7B · 1024GB","70B · 8192GB","405B · 16384GB"], def:2},
+    {label:"Датасет", opts:["Images-1.2M","Text-RU 800M","Vision+Text","Synthetic"], def:0},
+    {label:"Архитектура", opts:["Gen1","Gen2","Gen3","Gen4","Gen5"], def:3, amber:true},
+    {label:"Learning Rate", opts:["1e-5","3e-5","1e-4","3e-4"], def:1},
+    {label:"Батч", opts:["16","32","64","128"], def:2}
+  ];
+  var segRoot = $("#segScroll");
+  var trainSelection = {};
+  segGroups.forEach(function(g, gi){
+    var wrap = document.createElement("div");
+    wrap.className = "seg-group";
+    wrap.innerHTML = '<div class="sg-label">' + g.label + '</div><div class="segrow"></div>';
+    var row = wrap.querySelector(".segrow");
+    g.opts.forEach(function(opt, oi){
+      var b = document.createElement("button");
+      b.className = "segbtn" + (oi === g.def ? " on" + (g.amber ? " am" : "") : "");
+      b.textContent = opt;
+      trainSelection[g.label] = g.opts[g.def];
+      b.addEventListener("click", function(){
+        $$(".segbtn", row).forEach(function(x){ x.classList.remove("on","am"); });
+        b.classList.add("on"); if (g.amber) b.classList.add("am");
+        trainSelection[g.label] = opt;
+        updateForecast(); drawChart();
+      });
+      row.appendChild(b);
+    });
+    segRoot.appendChild(wrap);
+  });
+  function updateForecast(){
+    var arch = trainSelection["Архитектура"] || "Gen4";
+    var map = {"Gen1":88,"Gen2":93,"Gen3":97,"Gen4":99,"Gen5":99};
+    var v = map[arch] || 99;
+    if (trainSelection["Размер модели (+RAM)"] === "1B · 512GB") v = Math.max(84, v - 4);
+    $("#forecastVal").textContent = "≈" + v + "%";
+    $("#forecastVal").style.color = v >= 97 ? "var(--cyan)" : "var(--amber)";
+  }
+  $("#trainBtn").addEventListener("click", function(){
+    balance -= 92940;
+    toast("▶ Обучение запущено · $92 940 · Gen — " + (trainSelection["Архитектура"]||"Gen4"));
+  });
+
+  /* stub buttons */
+  $$(".stub-act").forEach(function(b){
+    b.addEventListener("click", function(){ toast("▸ " + b.textContent.trim()); });
+  });
+
+  /* ============ CHART: loss / accuracy ============ */
+  var chart = $("#chart");
+  function drawChart(){
+    var wrap = chart.parentElement;
+    var W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H || !chart.getContext) return;
+    var dpr = window.devicePixelRatio || 1;
+    chart.width = W * dpr; chart.height = H * dpr;
+    var ctx = chart.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    var padL = 44, padR = 16, padT = 30, padB = 26;
+    var cw = W - padL - padR, ch = H - padT - padB;
+
+    /* grid */
+    ctx.strokeStyle = "rgba(70,92,112,.28)"; ctx.lineWidth = 1;
+    ctx.fillStyle = "#5b7488"; ctx.font = "10px ui-monospace, Consolas, monospace";
+    for (var i = 0; i <= 4; i++){
+      var y = padT + ch * i / 4;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.fillText(String(Math.round(10 - i * 2.5)), 14, y + 3);
+    }
+    for (var j = 0; j <= 5; j++){
+      var x = padL + cw * j / 5;
+      ctx.strokeStyle = "rgba(70,92,112,.16)";
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ch); ctx.stroke();
+      ctx.fillStyle = "#5b7488";
+      ctx.fillText("ep" + (j * 4), x - 10, padT + ch + 17);
+    }
+
+    function curve(points, color, width, glow){
+      ctx.save();
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = "round";
+      if (glow){ ctx.shadowColor = color; ctx.shadowBlur = 10; }
+      ctx.beginPath();
+      points.forEach(function(p, idx){
+        var px = padL + cw * p[0], py = padT + ch * (1 - p[1]);
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke(); ctx.restore();
+      var last = points[points.length - 1];
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(padL + cw * last[0], padT + ch * (1 - last[1]), 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    /* accuracy rises to ~0.99, loss falls */
+    var acc = [], loss = [];
+    var archShift = (trainSelection["Архитектура"] === "Gen5") ? 0.04 : 0;
+    for (var k = 0; k <= 20; k++){
+      var t = k / 20;
+      acc.push([t, Math.min(0.99, 0.18 + 0.81 * (1 - Math.exp(-3.2 * t)) + archShift * t)]);
+      loss.push([t, Math.max(0.03, 0.92 * Math.exp(-2.6 * t) + 0.02 * Math.sin(t * 9)) * 0.82]);
+    }
+    curve(loss, "#ffb224", 2.5, true);
+    curve(acc, "#38e1ff", 2.5, true);
+
+    ctx.fillStyle = "#38e1ff"; ctx.font = "11px ui-monospace, Consolas, monospace";
+    ctx.fillText("99%", padL + cw - 34, padT + ch * 0.06);
+    ctx.fillStyle = "#ffb224";
+    ctx.fillText("loss 0.31", padL + cw - 74, padT + ch * 0.78);
+  }
+  window.addEventListener("resize", function(){
+    if ($(".view[data-panel='training']").classList.contains("active")) drawChart();
+  });
+  drawChart();
+})();
+</script>
+</body>
+</html>
