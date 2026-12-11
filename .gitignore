@@ -1,6 +1,6 @@
 # Godot
-createai3d/.godot/
-createai3d/export/
+.godot/
+export/
 *.x86_64
 *.exe
 *.pck
@@ -11,7 +11,4 @@ createai3d/export/
 .vscode/
 *.swp
 *~
-
-# Временные файлы сборки ассетов
-/tmp/
 *.log
