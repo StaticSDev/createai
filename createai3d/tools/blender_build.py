@@ -291,6 +291,28 @@ def build_drone():
     export_glb([body, eye], "drone.glb")
     clear_asset([body, eye])
 
+
+# ================================================================ НОУТБУК
+def build_laptop():
+    parts = []
+    parts.append(box("laptop_base", (0, 0, 0.035), (1.5, 1.02, 0.07), M_EDGE, 0.015))
+    parts.append(box("keyboard", (0, 0.08, 0.075), (1.34, 0.72, 0.015), M_VENT, 0.005))
+    parts.append(box("touchpad", (0, -0.32, 0.075), (0.5, 0.22, 0.015), M_COAT, 0.005))
+    for sx in (-0.6, 0.6):
+        parts.append(cyl("hinge", (sx, 0.5, 0.07), 0.035, 0.28, M_BLACK, rot=(0, 0, math.radians(90)), verts=14))
+    body = join_and_name(parts, "LaptopBody")
+    frame = box("LaptopFrame", (0, 0, 0), (1.5, 0.06, 1.04), M_COAT, 0.015)
+    frame.location = (0, 0.53, 0.58)
+    frame.rotation_euler = (math.radians(12), 0, 0)
+    screen = box("LaptopScreen", (0, 0, 0), (1.38, 0.02, 0.92), M_SCREEN, 0.006)
+    screen.parent = frame
+    screen.location = (0, -0.045, 0)
+    webcam = sphere("webcam", (0, 0, 0), 0.018, M_LED_T)
+    webcam.parent = frame
+    webcam.location = (0, -0.04, 0.44)
+    export_glb([body, frame], "laptop.glb")
+    clear_asset([body, frame])
+
 # ================================================================
 build_rack()
 build_unit()
@@ -298,4 +320,5 @@ build_terminal()
 build_generator()
 build_ac()
 build_drone()
+build_laptop()
 print("ALL_ASSETS_DONE out=", OUT_DIR)
