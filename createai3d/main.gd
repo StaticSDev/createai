@@ -214,6 +214,10 @@ var epoch_slider: HSlider
 var models_filter := "all"
 var models_filter_btns := {}
 var pending_delete_id := -1
+var gui_theme: Theme
+var hotbar_box: HBoxContainer
+var hotbar_panel: PanelContainer
+var sel_storage := 0
 var pending_delete_until := 0.0
 var ambient_hot := 0.0
 var hot_until := 0.0
@@ -296,6 +300,8 @@ func _ready() -> void:
 	_refresh_top()
 	_rebuild_panel()
 	_update_train_ui()
+	_toggle_mode()
+	_refresh_hotbar()
 	var user_args := OS.get_cmdline_user_args()
 	for a in user_args:
 		if a.begins_with("--shot="):
@@ -487,6 +493,7 @@ func _build_hall() -> void:
 					led_mats.append(lm)
 				slot_led_mats.append(led_mats)
 				slot_led_base.append(led_base)
+				_collider_box(cab, Vector3(0, y, 0.64), Vector3(1.55, 0.54, 0.22), "slot", cab_idx * 6 + s_idx)
 			cab_idx += 1
 	# кабельные лотки над стойками: длинные трассы с цветными кабелями
 	var tray_mat := _mat(Color(0.2, 0.22, 0.25), 0.5, 0.7)
@@ -507,8 +514,9 @@ func _build_hall() -> void:
 	wall_lbl.position = Vector3(0, 5.7, -12.75)
 	add_child(wall_lbl)
 	# терминалы в проходе
-	_make_terminal(Vector3(-3.2, 0, -1.0), "ЖЕЛЕЗО", "shop", COL_AMBER)
-	_make_terminal(Vector3(3.2, 0, -1.0), "ОБУЧЕНИЕ", "lab", COL_TEAL)
+	_make_terminal(Vector3(-4.6, 0, -1.0), "ЖЕЛЕЗО", "shop", COL_AMBER)
+	_make_terminal(Vector3(4.6, 0, -1.0), "ОБУЧЕНИЕ", "lab", COL_TEAL)
+	_build_workbench()
 	# логотип на передней стене
 	var logo := Label3D.new()
 	logo.text = "CreateAI"
@@ -544,6 +552,34 @@ func _build_hall() -> void:
 	dust.draw_pass_1 = dm
 	dust.visibility_aabb = AABB(Vector3(-20, -5, -14), Vector3(40, 10, 28))
 	add_child(dust)
+
+func _build_workbench() -> void:
+	var root := Node3D.new()
+	root.name = "Workbench"
+	root.position = Vector3(4.9, 0, -0.6)
+	root.rotation.y = -PI / 2.0
+	add_child(root)
+	var metal := _mat(Color(0.2, 0.22, 0.25), 0.5, 0.6)
+	var wood := _mat(Color(0.35, 0.26, 0.16), 0.8, 0.05)
+	_box(root, Vector3(0, 0.95, 0), Vector3(2.4, 0.1, 1.05), wood, "bench_top")
+	for sx in [-1.05, 1.05]:
+		for sz in [-0.42, 0.42]:
+			_box(root, Vector3(sx, 0.45, sz), Vector3(0.09, 0.9, 0.09), metal, "leg")
+	_box(root, Vector3(-0.65, 1.06, 0.15), Vector3(0.8, 0.16, 0.5), metal, "open_case")
+	_box(root, Vector3(-0.65, 1.16, 0.15), Vector3(0.6, 0.05, 0.35), _mat(Color(0.08, 0.1, 0.12), 0.4, 0.7, COL_TEAL, 0.7), "open_case_board")
+	var mon := _box(root, Vector3(0.55, 1.42, -0.28), Vector3(1.2, 0.8, 0.06), metal, "monitor")
+	mon.rotation.x = -0.15
+	var bscr := _box(root, Vector3(0.55, 1.42, -0.24), Vector3(1.06, 0.66, 0.02), _mat(Color(0.03, 0.07, 0.08), 0.35, 0.1, COL_TEAL, 1.5), "bench_screen")
+	bscr.rotation.x = -0.15
+	_box(root, Vector3(0.55, 1.02, 0.05), Vector3(0.9, 0.04, 0.35), metal, "keyboard")
+	_collider_box(root, Vector3(0, 0.9, 0), Vector3(2.6, 1.9, 1.2), "shop", -1)
+	var lbl := Label3D.new()
+	lbl.text = "СБОРКА СЕРВЕРОВ"
+	lbl.font_size = 64
+	lbl.pixel_size = 0.007
+	lbl.modulate = COL_AMBER
+	lbl.position = Vector3(0, 2.25, 0.3)
+	root.add_child(lbl)
 
 func _build_props() -> void:
 	# генераторы в углах зала (видны по числу купленных)
@@ -674,12 +710,12 @@ func _apply_orbit() -> void:
 	orbit_cam.look_at(orbit_target, Vector3.UP)
 
 # ============ UI ============
-func _style(bg: Color, border := Color(0.23, 0.25, 0.29)) -> StyleBoxFlat:
+func _style(bg: Color, border := Color(0.23, 0.25, 0.29), radius := 8, bw := 1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(4)
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
 	s.content_margin_left = 10
 	s.content_margin_right = 10
 	s.content_margin_top = 8
@@ -701,7 +737,7 @@ func _lbl(parent: Node, text: String, size := 14, col := Color(0.85, 0.88, 0.9),
 	if wrap:
 		# только длинные тексты: фиксированная ширина панели, иначе лейбл схлопывается в столбик
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 640.0
+		l.custom_minimum_size.x = 1200.0
 	parent.add_child(l)
 	return l
 
@@ -717,32 +753,16 @@ func _make_styles() -> void:
 	st_btn_primary_pressed = _style(Color(0.78, 0.53, 0.18, 1.0), Color(0.95, 0.7, 0.3))
 
 func _btn(parent: Node, text: String, primary := false, icon_name := "") -> Button:
-	_make_styles()
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 14)
+	if primary:
+		b.theme_type_variation = "PrimaryButton"
 	if icon_name != "":
 		var itex := _icon(icon_name)
 		if itex:
 			b.icon = itex
 			b.expand_icon = true
-	if primary:
-		b.add_theme_stylebox_override("normal", st_btn_primary)
-		b.add_theme_stylebox_override("hover", st_btn_primary_hover)
-		b.add_theme_stylebox_override("pressed", st_btn_primary_pressed)
-		b.add_theme_color_override("font_color", Color(0.12, 0.09, 0.04))
-		b.add_theme_color_override("font_hover_color", Color(0.12, 0.09, 0.04))
-		b.add_theme_color_override("font_pressed_color", Color(0.12, 0.09, 0.04))
-	else:
-		b.add_theme_stylebox_override("normal", st_btn)
-		b.add_theme_stylebox_override("hover", st_btn_hover)
-		b.add_theme_stylebox_override("pressed", st_btn_pressed)
-		b.add_theme_color_override("font_color", Color(0.88, 0.9, 0.92))
-		b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-		b.add_theme_color_override("font_pressed_color", Color(1.0, 0.82, 0.53))
-	b.add_theme_stylebox_override("disabled", st_btn_disabled)
-	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.48, 0.52))
-	b.add_theme_stylebox_override("focus", _style(Color(0, 0, 0, 0), COL_AMBER))
 	parent.add_child(b)
 	return b
 
@@ -776,14 +796,68 @@ func toast(msg: String) -> void:
 	toast_lbl.visible = true
 	toast_until = game_time + 3.0
 
+func _make_theme() -> Theme:
+	var th := Theme.new()
+	var b_n := _style(Color(0.15, 0.17, 0.2, 0.96), Color(0.32, 0.36, 0.42), 9, 1)
+	var b_h := _style(Color(0.23, 0.26, 0.3, 0.98), COL_AMBER, 9, 1)
+	var b_p := _style(Color(0.36, 0.28, 0.12, 0.98), COL_AMBER, 9, 1)
+	var b_d := _style(Color(0.1, 0.11, 0.12, 0.9), Color(0.2, 0.22, 0.25), 9, 1)
+	var foc := _style(Color(0, 0, 0, 0), COL_AMBER, 9, 2)
+	for tname in ["Button", "OptionButton"]:
+		th.set_stylebox("normal", tname, b_n)
+		th.set_stylebox("hover", tname, b_h)
+		th.set_stylebox("pressed", tname, b_p)
+		th.set_stylebox("disabled", tname, b_d)
+		th.set_stylebox("focus", tname, foc)
+		th.set_color("font_color", tname, Color(0.88, 0.9, 0.92))
+		th.set_color("font_hover_color", tname, Color(1, 1, 1))
+		th.set_color("font_pressed_color", tname, Color(1.0, 0.82, 0.53))
+		th.set_color("font_disabled_color", tname, Color(0.45, 0.48, 0.52))
+		th.set_color("font_focus_color", tname, Color(1.0, 0.88, 0.6))
+		th.set_font_size("font_size", tname, 14)
+	th.set_type_variation("PrimaryButton", "Button")
+	th.set_stylebox("normal", "PrimaryButton", _style(Color(0.91, 0.64, 0.24), Color(1.0, 0.8, 0.4), 9, 1))
+	th.set_stylebox("hover", "PrimaryButton", _style(Color(1.0, 0.74, 0.34), Color(1.0, 0.88, 0.55), 9, 1))
+	th.set_stylebox("pressed", "PrimaryButton", _style(Color(0.78, 0.53, 0.18), Color(0.95, 0.7, 0.3), 9, 1))
+	th.set_stylebox("disabled", "PrimaryButton", b_d)
+	th.set_stylebox("focus", "PrimaryButton", foc)
+	th.set_color("font_color", "PrimaryButton", Color(0.12, 0.09, 0.04))
+	th.set_color("font_hover_color", "PrimaryButton", Color(0.12, 0.09, 0.04))
+	th.set_color("font_pressed_color", "PrimaryButton", Color(0.12, 0.09, 0.04))
+	th.set_color("font_disabled_color", "PrimaryButton", Color(0.45, 0.48, 0.52))
+	th.set_stylebox("panel", "PanelContainer", _style(Color(0.13, 0.15, 0.18, 0.97), Color(0.3, 0.34, 0.4), 10, 1))
+	th.set_stylebox("background", "ProgressBar", _style(Color(0.07, 0.08, 0.09), Color(0.25, 0.28, 0.32), 6, 1))
+	th.set_stylebox("fill", "ProgressBar", _style(COL_TEAL, COL_TEAL, 6, 0))
+	th.set_stylebox("slider", "HSlider", _style(Color(0.3, 0.33, 0.38), Color(0.3, 0.33, 0.38), 4, 0))
+	th.set_stylebox("grabber_area", "HSlider", _style(COL_TEAL, COL_TEAL, 4, 0))
+	th.set_stylebox("grabber_area_highlight", "HSlider", _style(COL_AMBER, COL_AMBER, 4, 0))
+	th.set_stylebox("normal", "LineEdit", _style(Color(0.08, 0.09, 0.11), Color(0.3, 0.34, 0.4), 8, 1))
+	th.set_stylebox("focus", "LineEdit", _style(Color(0.08, 0.09, 0.11), COL_AMBER, 8, 2))
+	th.set_stylebox("read_only", "LineEdit", _style(Color(0.08, 0.09, 0.11), Color(0.3, 0.34, 0.4), 8, 1))
+	th.set_color("font_color", "LineEdit", Color(0.9, 0.92, 0.94))
+	th.set_color("font_placeholder_color", "LineEdit", Color(0.5, 0.55, 0.6))
+	th.set_color("caret_color", "LineEdit", COL_AMBER)
+	th.set_color("font_color", "Label", Color(0.85, 0.88, 0.9))
+	th.set_color("font_color", "CheckBox", Color(0.85, 0.88, 0.9))
+	var sep := StyleBoxFlat.new()
+	sep.bg_color = Color(0.3, 0.33, 0.38)
+	sep.set_content_margin_all(0.0)
+	sep.content_margin_top = 1.0
+	sep.content_margin_bottom = 1.0
+	th.set_stylebox("separator", "HSeparator", sep)
+	th.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	return th
+
 func _build_ui() -> void:
+	gui_theme = _make_theme()
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
 	# верхняя панель ресурсов
 	var top := PanelContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.add_theme_stylebox_override("panel", _style(Color(0.07, 0.08, 0.09, 0.92), COL_AMBER))
+	top.add_theme_stylebox_override("panel", _style(Color(0.07, 0.08, 0.09, 0.92), COL_AMBER, 0, 2))
+	top.theme = gui_theme
 	layer.add_child(top)
 	var tv := VBoxContainer.new()
 	top.add_child(tv)
@@ -815,7 +889,8 @@ func _build_ui() -> void:
 	bottom.offset_top = -205
 	bottom.offset_right = 470
 	bottom.offset_bottom = -10
-	bottom.add_theme_stylebox_override("panel", _style(Color(0.07, 0.08, 0.09, 0.88)))
+	bottom.add_theme_stylebox_override("panel", _style(Color(0.07, 0.08, 0.09, 0.88), Color(0.3, 0.34, 0.4), 10, 1))
+	bottom.theme = gui_theme
 	layer.add_child(bottom)
 	var bv := VBoxContainer.new()
 	bottom.add_child(bv)
@@ -872,21 +947,38 @@ func _build_ui() -> void:
 	backdrop.gui_input.connect(_on_backdrop_input)
 	layer.add_child(backdrop)
 	panel_root = PanelContainer.new()
-	panel_root.anchor_left = 0.5
-	panel_root.anchor_right = 0.5
-	panel_root.anchor_top = 0.5
-	panel_root.anchor_bottom = 0.5
-	panel_root.offset_left = -395
-	panel_root.offset_right = 395
-	panel_root.offset_top = -274
-	panel_root.offset_bottom = 274
-	var win_style := _style(Color(0.09, 0.1, 0.12, 0.98), COL_AMBER)
-	win_style.set_border_width_all(2)
+	panel_root.anchor_left = 0.0
+	panel_root.anchor_right = 1.0
+	panel_root.anchor_top = 0.0
+	panel_root.anchor_bottom = 1.0
+	panel_root.offset_left = 86
+	panel_root.offset_right = -86
+	panel_root.offset_top = 104
+	panel_root.offset_bottom = -92
+	var win_style := _style(Color(0.09, 0.1, 0.12, 0.98), COL_AMBER, 14, 2)
+	win_style.shadow_color = Color(0, 0, 0, 0.5)
+	win_style.shadow_size = 14
+	win_style.shadow_offset = Vector2(0, 4)
 	panel_root.visible = false
 	panel_root.add_theme_stylebox_override("panel", win_style)
+	panel_root.theme = gui_theme
 	layer.add_child(panel_root)
 	var pv := VBoxContainer.new()
 	panel_root.add_child(pv)
+	var accent := TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	grad.colors = PackedColorArray([Color(0.91, 0.64, 0.24, 0.0), COL_AMBER, Color(0.91, 0.64, 0.24, 0.0)])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill_from = Vector2(0, 0.5)
+	gtex.fill_to = Vector2(1, 0.5)
+	gtex.width = 256
+	gtex.height = 8
+	accent.texture = gtex
+	accent.custom_minimum_size = Vector2(0, 5)
+	accent.stretch_mode = TextureRect.STRETCH_SCALE
+	pv.add_child(accent)
 	var hdr := HBoxContainer.new()
 	pv.add_child(hdr)
 	lbl_panel_title = _lbl(hdr, "СЕРВЕРЫ", 16, COL_AMBER)
@@ -950,7 +1042,8 @@ func _build_ui() -> void:
 	dock.offset_right = 352
 	dock.offset_top = -78
 	dock.offset_bottom = -10
-	dock.add_theme_stylebox_override("panel", _style(Color(0.08, 0.09, 0.11, 0.94), COL_AMBER))
+	dock.add_theme_stylebox_override("panel", _style(Color(0.08, 0.09, 0.11, 0.94), COL_AMBER, 14, 2))
+	dock.theme = gui_theme
 	layer.add_child(dock)
 	var dock_row := HBoxContainer.new()
 	dock_row.add_theme_constant_override("separation", 6)
@@ -965,6 +1058,23 @@ func _build_ui() -> void:
 		b.mouse_entered.connect(_dock_hover.bind(b, true))
 		b.mouse_exited.connect(_dock_hover.bind(b, false))
 		tab_buttons[d[0]] = b
+	var hb := PanelContainer.new()
+	hb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	hb.offset_left = -386
+	hb.offset_right = -12
+	hb.offset_top = -196
+	hb.offset_bottom = -92
+	hb.add_theme_stylebox_override("panel", _style(Color(0.08, 0.09, 0.11, 0.92), Color(0.3, 0.34, 0.4), 12, 1))
+	hb.theme = gui_theme
+	layer.add_child(hb)
+	var hbv := VBoxContainer.new()
+	hbv.add_theme_constant_override("separation", 4)
+	hb.add_child(hbv)
+	_lbl(hbv, "СКЛАД · выбор клавишами 1-9", 11, Color(0.6, 0.65, 0.7))
+	hotbar_box = HBoxContainer.new()
+	hotbar_box.add_theme_constant_override("separation", 4)
+	hbv.add_child(hotbar_box)
+	hotbar_panel = hb
 	panel_open = false
 
 func _toggle_panel() -> void:
@@ -1113,34 +1223,62 @@ func _section(title: String) -> void:
 	var sep := HSeparator.new()
 	panel_box.add_child(sep)
 
+func _preset_tile(parent: Node, key: String) -> void:
+	var t: Dictionary = SERVER_TYPES[key]
+	var pc := _preset_custom(key)
+	var n_in := 0
+	var n_st := 0
+	for srv in servers:
+		if str(srv.get("type", "")) == key:
+			if int(srv.get("rack", -1)) >= 0:
+				n_in += 1
+			else:
+				n_st += 1
+	var locked: bool = t.has("req") and not research.has(t.req)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color(0.15, 0.17, 0.19), Color(0.32, 0.36, 0.42), 10, 1))
+	parent.add_child(p)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var tr := TextureRect.new()
+	var preset_icon: String = {"gpu": "chip", "data": "cpu", "store": "db", "cool": "snow", "power": "bolt", "net": "net", "cpu": "server"}.get(str(pc.get("tag", "cpu")), "server")
+	var itex := _icon(preset_icon)
+	if itex:
+		tr.texture = itex
+		tr.custom_minimum_size = Vector2(36, 36)
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		head.add_child(tr)
+	var ttl := _lbl(head, str(t.name), 14, Color(0.95, 0.92, 0.85))
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stats := "%d TFLOPS · %.1f кВт · RAM %d ГБ" % [int(pc.gpu_tf), float(pc.power_used), int(pc.ram_gb)]
+	if float(pc.cool_bonus) > 0.0:
+		stats += " · охлаждение +%d" % int(pc.cool_bonus)
+	if float(pc.gen_kw) > 0.0:
+		stats += " · линия +%d кВт" % int(pc.gen_kw)
+	_lbl(v, stats, 12, COL_TEAL)
+	if n_in + n_st > 0:
+		_lbl(v, "в стойках %d · на складе %d" % [n_in, n_st], 11, Color(0.6, 0.65, 0.7))
+	var b := _btn(v, "Закрыто" if locked else fmt_money(int(t.cost)), not locked)
+	b.disabled = money < float(t.cost) or locked
+	b.tooltip_text = str(t.desc) + ("\n" + str(t.req_text) if locked else "")
+	b.pressed.connect(_on_buy.bind(key))
+
 func _panel_shop(a: Dictionary) -> void:
 	_lbl(panel_box, "Установлено: %d/%d · свободно мощности: %.1f кВт · на складе: %d" % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used)), _storage_list().size()], 13, Color(0.7, 0.75, 0.8), true)
 	_section("ГОТОВЫЕ СБОРКИ (на склад)")
-	for key in SERVER_TYPES:
-		var t: Dictionary = SERVER_TYPES[key]
-		var pc := _preset_custom(key)
-		var n_in := 0
-		var n_st := 0
-		for srv in servers:
-			if str(srv.get("type", "")) == key:
-				if int(srv.get("rack", -1)) >= 0:
-					n_in += 1
-				else:
-					n_st += 1
-		var locked: bool = t.has("req") and not research.has(t.req)
-		var stats := "%d TFLOPS · %.1f кВт · RAM %d ГБ" % [int(pc.gpu_tf), float(pc.power_used), int(pc.ram_gb)]
-		if float(pc.cool_bonus) > 0.0:
-			stats += " · охлаждение +%d" % int(pc.cool_bonus)
-		if float(pc.gen_kw) > 0.0:
-			stats += " · линия +%d кВт" % int(pc.gen_kw)
-		var title := str(t.name)
-		if n_in + n_st > 0:
-			title += "  · в стойках %d · на складе %d" % [n_in, n_st]
-		var preset_icon: String = {"gpu": "chip", "data": "cpu", "store": "db", "cool": "snow", "power": "bolt", "net": "net", "cpu": "server"}.get(str(pc.get("tag", "cpu")), "server")
-		var v := _card(title, t.desc + ("\n" + t.req_text if locked else ""), stats, preset_icon)
-		var b := _btn(v, "Купить на склад — %s" % fmt_money(int(t.cost)), true, "cart")
-		b.disabled = money < float(t.cost) or locked
-		b.pressed.connect(_on_buy.bind(key))
+	var pkeys: Array = SERVER_TYPES.keys()
+	for pi in range(0, pkeys.size(), 2):
+		var prow := HBoxContainer.new()
+		prow.add_theme_constant_override("separation", 8)
+		panel_box.add_child(prow)
+		for pj in range(pi, mini(pi + 2, pkeys.size())):
+			_preset_tile(prow, str(pkeys[pj]))
+
 	_section("КОНСТРУКТОР СЕРВЕРА")
 	_lbl(panel_box, "Собери свою машину под задачу. Всё купленное падает на склад.", 12.5, Color(0.62, 0.68, 0.73), true)
 	_lbl(panel_box, "GPU:", 13, COL_AMBER)
@@ -1300,14 +1438,21 @@ func _on_rack_search(le: LineEdit) -> void:
 
 func _panel_racks() -> void:
 	var a := agg()
-	_lbl(panel_box, "Установлено %d/%d · свободно мощности %.1f кВт. Клик по стойке в 3D откроет её здесь. Сервер без установки не работает." % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used))], 13, Color(0.7, 0.75, 0.8), true)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 14)
+	panel_box.add_child(cols)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(452, 0)
+	left.add_theme_constant_override("separation", 6)
+	cols.add_child(left)
+	_lbl(left, "Установлено %d/%d · свободно %.1f кВт" % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used))], 13, Color(0.7, 0.75, 0.8), true).custom_minimum_size.x = 440
 	var storage := _storage_list()
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 6)
-	panel_box.add_child(srow)
+	left.add_child(srow)
 	var le := LineEdit.new()
 	le.text = rack_search
-	le.placeholder_text = "Найти сервер по имени (напр. TPU или RTX4090)..."
+	le.placeholder_text = "Найти сервер по имени..."
 	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	srow.add_child(le)
 	var fb := _btn(srow, "Найти")
@@ -1319,14 +1464,15 @@ func _panel_racks() -> void:
 		fob.set_item_metadata(fob.item_count - 1, fd[0])
 		if str(fd[0]) == rack_filter:
 			fob.selected = fob.item_count - 1
+	fob.custom_minimum_size = Vector2(200, 0)
 	fob.item_selected.connect(func(idx: int) -> void: rack_filter = str(fob.get_item_metadata(idx)); _rebuild_panel())
-	srow.add_child(fob)
-	_section("КАРТА СТОЕК")
+	left.add_child(fob)
+	_lbl(left, "КАРТА СТОЕК (клик — деталь справа)", 12, Color(0.55, 0.6, 0.66))
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
-	panel_box.add_child(grid)
+	left.add_child(grid)
 	for r in range(18):
 		var occ := 0
 		var max_t := 0.0
@@ -1341,7 +1487,7 @@ func _panel_racks() -> void:
 		if occ > 0:
 			tile_txt += "\n%.0f°C" % max_t
 		var tile := _btn(grid, tile_txt, r == sel_rack, "rack")
-		tile.custom_minimum_size = Vector2(112, 62)
+		tile.custom_minimum_size = Vector2(140, 64)
 		tile.toggle_mode = true
 		tile.button_pressed = r == sel_rack
 		if max_t > 85.0:
@@ -1351,6 +1497,11 @@ func _panel_racks() -> void:
 			tile.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
 			tile.add_theme_color_override("font_pressed_color", Color(1.0, 0.8, 0.45))
 		tile.pressed.connect(_on_pick_rack.bind(r))
+	_lbl(left, "● занято · пусто — серым · красный текст — перегрев", 11, Color(0.55, 0.6, 0.66), true).custom_minimum_size.x = 440
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	cols.add_child(right)
 	var sel_occ := 0
 	var sel_maxt := 0.0
 	for s_idx in range(6):
@@ -1360,16 +1511,21 @@ func _panel_racks() -> void:
 			sel_maxt = maxf(sel_maxt, float(srv0.temp))
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 8)
-	panel_box.add_child(nav)
+	right.add_child(nav)
 	var prev_b := _btn(nav, "< Пред")
 	prev_b.pressed.connect(_on_pick_rack.bind(sel_rack - 1))
-	var nav_lbl := _lbl(nav, "R-%d · занято %d/6 · макс. %.0f°C" % [sel_rack + 1, sel_occ, sel_maxt], 14, COL_AMBER)
+	var nav_lbl := _lbl(nav, "R-%d · занято %d/6 · макс. %.0f°C" % [sel_rack + 1, sel_occ, sel_maxt], 15, COL_AMBER)
 	nav_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nav_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var next_b := _btn(nav, "След >")
 	next_b.pressed.connect(_on_pick_rack.bind(sel_rack + 1))
-	_section("СТОЙКА R-%d — СЛОТЫ" % (sel_rack + 1))
-	var v := _card("R-%d · %d/6" % [sel_rack + 1, sel_occ], "", "", "rack")
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color(0.15, 0.17, 0.19), Color(0.32, 0.36, 0.42), 10, 1))
+	right.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	_lbl(v, "R-%d · занято %d/6" % [sel_rack + 1, sel_occ], 14, Color(0.95, 0.92, 0.85))
 	for s_idx in range(6):
 		var srv := _server_at(sel_rack, s_idx)
 		var row := HBoxContainer.new()
@@ -1380,7 +1536,7 @@ func _panel_racks() -> void:
 			el.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			if not storage.is_empty():
 				var ob := OptionButton.new()
-				ob.custom_minimum_size = Vector2(200, 0)
+				ob.custom_minimum_size = Vector2(240, 0)
 				for cand in storage:
 					ob.add_item(str(cand.name))
 					ob.set_item_metadata(ob.item_count - 1, int(cand.id))
@@ -1401,7 +1557,7 @@ func _panel_racks() -> void:
 			var sellb := _btn(row2, "Продать +%s" % fmt_money(int(int(c.get("cost", 600)) * 0.5)), false, "coin")
 			sellb.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
 	if storage.is_empty():
-		_lbl(panel_box, "Склад пуст: купи готовую сборку или собери свою во вкладке «Серверы», сервер появится в пикере слотов.", 12.5, Color(0.62, 0.68, 0.73), true)
+		_lbl(right, "Склад пуст: купи готовую сборку или собери свою во вкладке «Серверы».", 12.5, Color(0.62, 0.68, 0.73), true).custom_minimum_size.x = 600
 
 func _on_oc_cycle(sid: int) -> void:
 	var srv := _find_server(sid)
@@ -1980,7 +2136,35 @@ func fmt_money(n: int) -> String:
 			out = " " + out
 	return ("-$" if n < 0 else "$") + out
 
+func _refresh_hotbar() -> void:
+	if hotbar_box == null:
+		return
+	for c in hotbar_box.get_children():
+		hotbar_box.remove_child(c)
+		c.queue_free()
+	var st := _storage_list()
+	sel_storage = clampi(sel_storage, 0, maxi(0, st.size() - 1))
+	if st.is_empty():
+		_lbl(hotbar_box, "пусто — собери сервер у верстака или купи в «Серверах»", 12, Color(0.55, 0.6, 0.66))
+		return
+	var tag_icon := {"gpu": "chip", "data": "cpu", "store": "db", "cool": "snow", "power": "bolt", "net": "net", "cpu": "server"}
+	for i in mini(8, st.size()):
+		var srv: Dictionary = st[i]
+		var c: Dictionary = srv.get("custom", {})
+		var b := _btn(hotbar_box, str(i + 1), i == sel_storage, tag_icon.get(str(c.get("tag", "cpu")), "server"))
+		b.custom_minimum_size = Vector2(56, 52)
+		b.tooltip_text = "%s · %d TFLOPS · %.1f кВт" % [str(srv.name), int(c.get("gpu_tf", 0)), float(c.get("power_used", 0.0))]
+		b.pressed.connect(_on_hotbar_pick.bind(i))
+
+func _on_hotbar_pick(i: int) -> void:
+	sel_storage = i
+	var st := _storage_list()
+	if i >= 0 and i < st.size():
+		toast("Выбран: " + str(st[i].name))
+	_refresh_hotbar()
+
 func _after_action() -> void:
+	_refresh_hotbar()
 	_save_game()
 	_sync_all_slots()
 	_refresh_top()
@@ -2775,6 +2959,22 @@ func _input(event: InputEvent) -> void:
 			_toggle_panel()
 		elif k == KEY_E and mode == "walk" and not panel_open:
 			_try_interact_center()
+		elif k >= KEY_1 and k <= KEY_9 and mode == "walk" and not panel_open:
+			var hidx := k - KEY_1
+			var hst := _storage_list()
+			if hidx < hst.size():
+				sel_storage = hidx
+				_refresh_hotbar()
+				toast("Выбран: " + str(hst[hidx].name))
+		elif k == KEY_R and mode == "walk" and not panel_open:
+			var rfrom := walk_cam.global_position
+			var rto := rfrom + -walk_cam.global_transform.basis.z * 4.5
+			var rinfo := _interactable_info(_ray(rfrom, rto))
+			var rkind := str(rinfo[0])
+			if rkind == "slot":
+				_open_kind("rack", int(rinfo[1]) / 6)
+			elif rkind == "rack":
+				_open_kind("rack", int(rinfo[1]))
 		elif k == KEY_ESCAPE:
 			if panel_open and mode == "walk":
 				_close_window()
@@ -2812,7 +3012,7 @@ func _toggle_mode() -> void:
 		mode = "walk"
 		walk_cam.current = true
 		orbit_cam.current = false
-		hint_lbl.text = "WASD — движение · мышь — обзор · Shift — бег · Space — прыжок · E — действие · F — орбита · H — окно"
+		hint_lbl.text = "WASD — движение · мышь — обзор · Shift — бег · E — поставить/снять сервер · R — стойка · 1-9 — выбор со склада · F — орбита · H — окно"
 		if not panel_open:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else:
@@ -2872,8 +3072,30 @@ func _try_interact_center() -> void:
 	var from := walk_cam.global_position
 	var to := from + -walk_cam.global_transform.basis.z * 4.5
 	var info := _interactable_info(_ray(from, to))
-	if str(info[0]) != "":
-		_open_kind(str(info[0]), int(info[1]))
+	var kind := str(info[0])
+	var idx := int(info[1])
+	if kind == "slot":
+		var rack := idx / 6
+		var slot := idx % 6
+		var srv := _server_at(rack, slot)
+		if not srv.is_empty():
+			var nm := str(srv.name)
+			_on_uninstall(int(srv.id))
+			toast(nm + " снят в склад")
+		else:
+			var storage := _storage_list()
+			if storage.is_empty():
+				toast("Склад пуст — собери сервер у верстака")
+				_open_kind("shop", -1)
+			else:
+				sel_storage = clampi(sel_storage, 0, storage.size() - 1)
+				var pick: Dictionary = storage[sel_storage]
+				if _install_server(int(pick.id), rack, slot):
+					sel_rack = rack
+					_after_action()
+		return
+	if kind != "":
+		_open_kind(kind, idx)
 
 func _pick_at_screen(screen_pos: Vector2) -> void:
 	if panel_open and panel_root.get_global_rect().has_point(screen_pos):
@@ -2890,11 +3112,30 @@ func _update_prompt() -> void:
 		return
 	var from := walk_cam.global_position
 	var to := from + -walk_cam.global_transform.basis.z * 4.5
-	var kind := _interactable_of(_ray(from, to))
+	var info := _interactable_info(_ray(from, to))
+	var kind := str(info[0])
+	var idx := int(info[1])
 	if kind == "":
 		prompt_lbl.visible = false
+	elif kind == "slot":
+		var rack := idx / 6
+		var slot := idx % 6
+		var srv := _server_at(rack, slot)
+		if not srv.is_empty():
+			prompt_lbl.text = "[E] Снять «%s» · %.0f°C    [R] — стойка R-%d" % [str(srv.name), float(srv.temp), rack + 1]
+		else:
+			var storage := _storage_list()
+			if storage.is_empty():
+				prompt_lbl.text = "[E] Слот R-%d/%d пуст · склад пуст" % [rack + 1, slot + 1]
+			else:
+				sel_storage = clampi(sel_storage, 0, storage.size() - 1)
+				prompt_lbl.text = "[E] Поставить «%s» → R-%d слот %d    (1-9 — выбор, R — стойка)" % [str(storage[sel_storage].name), rack + 1, slot + 1]
+		prompt_lbl.visible = true
+	elif kind == "rack":
+		prompt_lbl.text = "[E] Стойка R-%d — открыть" % (idx + 1)
+		prompt_lbl.visible = true
 	else:
-		prompt_lbl.text = "[ E ]  %s" % ("терминал обучения" if kind == "lab" else "стойка / магазин железа")
+		prompt_lbl.text = "[ E ]  %s" % ("терминал обучения" if kind == "lab" else "верстак/терминал сборки")
 		prompt_lbl.visible = true
 
 func _take_shot(path: String) -> void:
@@ -2920,11 +3161,13 @@ func _take_shot(path: String) -> void:
 		sel_tab = "models"
 		_rebuild_panel()
 		_show_window()
-	if path.contains("walk"):
+	if path.contains("orbit") and mode == "walk":
+		_toggle_mode()
+	if path.contains("walk") and mode == "orbit":
 		await get_tree().create_timer(0.6).timeout
 		_toggle_mode()
-		if path.contains("walkback"):
-			player.rotation.y = PI
+	if path.contains("walkback"):
+		player.rotation.y = PI
 	await get_tree().create_timer(2.5).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
