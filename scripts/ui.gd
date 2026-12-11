@@ -108,6 +108,7 @@ var chart: Chart
 var seg_groups := {}
 var forecast_lbl: Label
 var forecast_bar: ProgressBar
+var lab_detail_lbl: Label
 var check_labels := {}
 var arch_detail_lbl: Label
 var hyper_detail_lbl: Label
@@ -877,7 +878,7 @@ func _panel_home(a: Dictionary) -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	panel_box.add_child(grid)
-	var cl_v := _home_tile(grid, "Кластер", ["TFLOPS: %d" % int(a.tflops), "Мощность: %.1f / %.0f кВт" % [float(a.power_used), float(a.power_cap)]], "Открыть стойки", "racks", "chip", "%d TF" % int(a.tflops))
+	var cl_v := _home_tile(grid, "Кластер", ["TFLOPS: %d" % int(a.tflops), "Мощность: %.1f / %.0f кВт" % [float(a.power_used), float(a.power_cap)], ("Аренда облака: +%d TF при обучении" % int(Game.rent_tf)) if Game.rent_tf > 0.0 else "Аренда облака: выключена"], "Открыть стойки", "racks", "chip", "%d TF" % int(a.tflops))
 	var pbar := ProgressBar.new()
 	pbar.min_value = 0.0
 	pbar.max_value = 100.0
@@ -1326,8 +1327,9 @@ func _panel_racks() -> void:
 			var c: Dictionary = srv.get("custom", {})
 			var sl := _lbl(row, "%d. %s" % [s_idx + 1, str(srv.name)], 13, Color(0.88, 0.9, 0.92))
 			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sl.tooltip_text = "TF %d · %.1f кВт · RAM %d ГБ · ядер %d · NVMe %d ТБ · тепло %.2f · сеть +%.0f%% · линия +%d кВт · себестоимость %s" % [int(c.get("gpu_tf", 0)), float(c.get("power_used", 0.0)), int(c.get("ram_gb", 0)), int(c.get("cores", 0)), int(c.get("nvme_tb", 0)), float(c.get("gpu_heat", 0.0)) * float(c.get("heat_mult", 1.0)), float(c.get("net_bonus", 0.0)) * 100.0, int(c.get("gen_kw", 0.0)), Game.fmt_money(int(c.get("cost", 0)))]
 			var tcol: Color = COL_RED if float(srv.temp) >= 85.0 else (COL_AMBER if float(srv.temp) >= 70.0 else COL_TEAL)
-			_lbl(row, "%.0f°C · OC %d%%" % [float(srv.temp), int(float(srv.get("oc", 0.0)) * 100.0)], 13, tcol)
+			_lbl(row, "%.0f°C · %d TF · %.1f кВт · OC %d%%" % [float(srv.temp), int(float(c.get("gpu_tf", 0.0)) * (1.0 + float(srv.get("oc", 0.0)))), Game.server_power(srv), int(float(srv.get("oc", 0.0)) * 100.0)], 13, tcol)
 			var ocb := _btn(row, "OC ▸", false, "gear")
 			ocb.tooltip_text = "Разгон: %d%% (клик — +10%%, после 30%% сброс)" % int(float(srv.get("oc", 0.0)) * 100.0)
 			ocb.pressed.connect(Game.oc_cycle.bind(int(srv.id)))
@@ -1522,6 +1524,8 @@ func _panel_lab(a: Dictionary) -> void:
 	chart.custom_minimum_size = Vector2(0, 140)
 	right.add_child(chart)
 	_lbl(right, "ПРОВЕРКИ", 12, Color(0.55, 0.6, 0.66))
+	lab_detail_lbl = _lbl(right, "", 12, Color(0.62, 0.68, 0.73), true)
+	lab_detail_lbl.custom_minimum_size.x = 240
 	for ck in ["money", "gpu", "ram", "arch"]:
 		check_labels[ck] = _lbl(right, "", 12.5, COL_TEAL, true)
 		(check_labels[ck] as Label).custom_minimum_size.x = 240
@@ -1579,6 +1583,8 @@ func _update_lab_estimate() -> void:
 	if lab_start_btn and is_instance_valid(lab_start_btn):
 		lab_start_btn.disabled = training_busy or Game.money < bcost or float(a.tflops) + Game.rent_tf <= 0.0 or not ram_ok or arch_locked
 		lab_start_btn.text = "Обучение уже идёт…" if training_busy else "Обучить модель за %s" % Game.fmt_money(bcost)
+	if lab_detail_lbl and is_instance_valid(lab_detail_lbl):
+		lab_detail_lbl.text = "Работа: %d ед. · скорость %.1f/сек\nДатасет %s из %s · сборка %s" % [int(work), spd, Game.fmt_money(Game.dataset_cost(float(cfg.params_b), float(cfg.tokens_b), sel_dataset)), Game.fmt_money(bcost), Game.fmt_money(int(pow(maxf(float(cfg.params_b), 0.0001), 0.85) * 2600.0))]
 	if chart and is_instance_valid(chart) and Game.training.is_empty():
 		chart.ghost = true
 		chart.pts = _preview_pts(fc)
@@ -1663,6 +1669,8 @@ func _model_row(m: Dictionary) -> void:
 	_lbl(mid, "%s · %s · %s · %s" % [fmt_params(float(m.get("params_b", 0.1))), Game.ARCHS.get(str(m.get("arch", "transformer")), Game.ARCHS["transformer"]).name, str(m.get("precision", "bf16")).to_upper(), status_txt], 12, Color(0.62, 0.68, 0.73))
 	if m.status == "deployed":
 		_lbl(mid, "$%.1f/сек · пользователей: %d · заработано %s" % [Game.model_income(m), int(m.users), Game.fmt_money(int(m.earned))], 12, COL_GREEN)
+	elif m.status == "ready":
+		_lbl(mid, "Потенциал после деплоя: $%.1f/сек" % Game.model_income(m), 12, COL_TEAL)
 	var meter := _quality_bar(float(m.score))
 	meter.custom_minimum_size = Vector2(0, 10)
 	mid.add_child(meter)

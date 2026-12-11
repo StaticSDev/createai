@@ -742,7 +742,7 @@ func stage_up() -> bool:
 	return true
 
 func expand_slots() -> bool:
-	var lvl := int((slots_cap() - 12) / 4)
+	var lvl := int(slots_bonus)
 	var cost := int(round(4000.0 * pow(1.65, float(maxi(0, lvl)))))
 	if installed_count() >= slots_cap():
 		_log("Достигнут предел слотов этой стадии", "#ff6b57")

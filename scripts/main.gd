@@ -53,9 +53,14 @@ var drones: Array = []
 var stage_fence_wide: MeshInstance3D
 var stage_fence_narrow: MeshInstance3D
 var stage_fence_rowb: MeshInstance3D
+var door1: Dictionary = {}
+var door2: Dictionary = {}
+var door1_open := false
+var door2_open := false
 var wall_lbl: Label3D
 var ui: Node
 var tick_acc := 0.0
+var save_counter := 0.0
 var blink_acc := 0.0
 var wall_acc := 0.0
 var blink_on := true
@@ -187,6 +192,33 @@ func _build_environment() -> void:
 		o.omni_range = 17.0
 		add_child(o)
 
+func _make_door(pos: Vector3, width: float, nm: String) -> Dictionary:
+	var root := Node3D.new()
+	root.name = nm
+	root.position = pos
+	add_child(root)
+	var leaf := Node3D.new()
+	leaf.name = "Leaf"
+	root.add_child(leaf)
+	var metal := _mat(Color(0.32, 0.35, 0.4), 0.55, 0.6)
+	for i in range(6):
+		_box(leaf, Vector3(0, 0.35 + float(i) * 0.54, 0), Vector3(width, 0.5, 0.1), metal, "slat")
+	_box(leaf, Vector3(0, 0.18, 0.03), Vector3(width, 0.22, 0.12), _mat(Color(0.55, 0.32, 0.08), 0.6, 0.3, COL_AMBER, 0.5), "door_stripe")
+	var drum := _cyl(root, Vector3(0, 3.45, 0), 0.32, width, metal, "drum")
+	drum.rotation.z = PI / 2.0
+	for sx in [-width / 2.0 - 0.18, width / 2.0 + 0.18]:
+		_box(root, Vector3(sx, 1.7, 0), Vector3(0.18, 3.4, 0.3), metal, "rail")
+	var body := _collider_box(root, Vector3(0, 1.6, 0), Vector3(width, 3.2, 0.4))
+	return {"leaf": leaf, "body": body}
+
+func _open_door(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	var leaf: Node3D = d.leaf
+	var tw := create_tween()
+	tw.tween_property(leaf, "position:y", leaf.position.y + 2.9, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	(d.body as StaticBody3D).set_deferred("disabled", true)
+
 func _build_hall() -> void:
 	var floor_mat := _mat(Color(0.18, 0.19, 0.21), 0.9, 0.15)
 	_box(self, Vector3(0, -0.15, 0), Vector3(38, 0.3, 28), floor_mat, "floor")
@@ -223,10 +255,14 @@ func _build_hall() -> void:
 		var tire := _cyl(self, Vector3(5.5, 0.45, 10.6 + float(ti) * 0.85), 0.45, 0.3, _mat(Color(0.05, 0.05, 0.05), 0.95), "tire")
 		tire.rotation.z = PI / 2.0
 	# барьеры стоек по стадиям (видимость — _sync_stage_visuals)
+	_box(self, Vector3(-10.5, 4, 0.9), Vector3(15, 8, 0.35), garage_mat, "workshop_wall_l")
+	_box(self, Vector3(10.5, 4, 0.9), Vector3(15, 8, 0.35), garage_mat, "workshop_wall_r")
+	_box(self, Vector3(0, 6.2, 0.9), Vector3(6, 3.6, 0.35), garage_mat, "workshop_lintel")
+	_collider_box(self, Vector3(-10.5, 4, 0.9), Vector3(15, 8, 0.5))
+	_collider_box(self, Vector3(10.5, 4, 0.9), Vector3(15, 8, 0.5))
+	door1 = _make_door(Vector3(0, 0, 9.0), 6.0, "DoorGarage")
+	door2 = _make_door(Vector3(0, 0, 0.9), 6.0, "DoorWorkshop")
 	var fence_mat := _mat(Color(0.55, 0.32, 0.08), 0.7, 0.2, COL_AMBER, 0.4)
-	stage_fence_wide = _box(self, Vector3(3.5, 0.55, -7.0), Vector3(29, 1.1, 0.15), fence_mat, "fence_wide")
-	stage_fence_narrow = _box(self, Vector3(11.5, 0.55, -7.0), Vector3(13, 1.1, 0.15), fence_mat, "fence_narrow")
-	stage_fence_rowb = _box(self, Vector3(0, 0.55, 5.3), Vector3(36, 1.1, 0.15), fence_mat, "fence_rowb")
 	# световые полосы и потолок
 	var strip_mat := _mat(Color(0.08, 0.2, 0.18), 0.6, 0.0, COL_TEAL, 1.6)
 	_box(self, Vector3(0, 0.06, -5.2), Vector3(36, 0.06, 0.18), strip_mat, "strip1")
@@ -238,74 +274,78 @@ func _build_hall() -> void:
 		_box(self, Vector3(0, 7.7, z), Vector3(36, 0.3, 0.45), beam_mat, "beam")
 		for x in [-8.0, 0.0, 8.0]:
 			_box(self, Vector3(x, 7.35, z), Vector3(2.6, 0.1, 0.35), lamp_mat, "lamp")
-	# ряды стоек: GLB-кабинеты + юниты по слотам
-	var row_a_z := -8.0
-	var row_b_z := 6.0
-	var cab_idx := 0
-	for row in range(2):
-		var z: float = row_a_z if row == 0 else row_b_z
-		var rot_y := 0.0 if row == 0 else PI
-		for c in range(9):
-			var x := -16.0 + float(c) * 4.0
-			var cab := Node3D.new()
-			cab.name = "Rack_%d" % cab_idx
-			cab.position = Vector3(x, 0, z)
-			cab.rotation.y = rot_y
-			add_child(cab)
-			var glb_cab = GLB_RACK.instantiate()
-			cab.add_child(glb_cab)
-			_collider_box(cab, Vector3(0, 2.2, 0), Vector3(1.85, 4.4, 1.2), "rack", cab_idx)
-			var cover := _box(cab, Vector3(0, 2.2, 0.7), Vector3(1.62, 4.1, 0.08), _mat(Color(0.35, 0.38, 0.45), 0.9, 0.1), "cabinet_cover")
-			cover.visible = false
-			cabinet_covers.append(cover)
-			var lbl := Label3D.new()
-			lbl.text = "R-%d" % (cab_idx + 1)
-			lbl.font_size = 64
-			lbl.pixel_size = 0.008
-			lbl.modulate = COL_AMBER
-			lbl.position = Vector3(0, 4.65, 0.62)
-			cab.add_child(lbl)
-			for s_idx in range(6):
-				var y := 0.62 + float(s_idx) * 0.62
-				var plate_mat := _mat(Color(0.07, 0.08, 0.09), 0.6, 0.3)
-				var plate := _box(cab, Vector3(0, y, 0.56), Vector3(1.5, 0.52, 0.07), plate_mat, "unit_blank")
-				slot_blanks.append(plate)
-				var unit = GLB_UNIT.instantiate()
-				unit.name = "Unit"
-				unit.position = Vector3(0, y, 0.27)
-				unit.visible = false
-				cab.add_child(unit)
-				slot_units.append(unit)
-				var face_mat: StandardMaterial3D = null
-				var face := _find_node(unit, "Face") as MeshInstance3D
-				if face and face.mesh and face.mesh.get_surface_count() > 0:
-					var src_mat := face.mesh.surface_get_material(0) as StandardMaterial3D
-					if src_mat:
-						face_mat = src_mat.duplicate()
-						face.set_surface_override_material(0, face_mat)
-				slot_face_mats.append(face_mat)
-				var led_mats: Array = []
-				for lname in ["LED1", "LED2", "LED3"]:
-					var led_node := _find_node(unit, lname) as MeshInstance3D
-					var lm: StandardMaterial3D = null
-					if led_node and led_node.mesh:
-						var lsrc := led_node.mesh.surface_get_material(0) as StandardMaterial3D
-						if lsrc:
-							lm = lsrc.duplicate()
-							led_node.material_override = lm
-					led_mats.append(lm)
-				slot_led_mats.append(led_mats)
-				slot_led_base.append([COL_GREEN, COL_TEAL, Color(0.2, 0.22, 0.24)])
-				_collider_box(cab, Vector3(0, y, 0.64), Vector3(1.55, 0.54, 0.22), "slot", cab_idx * 6 + s_idx)
-			cab_idx += 1
-	# кабельные лотки
+	# стойки по зонам мира: гараж R-1, мастерская R-2..R-6, зал R-7..R-18
+	var rack_defs: Array = []
+	rack_defs.append([Vector3(-5.2, 0, 11.2), PI / 2.0])
+	for wi in range(5):
+		rack_defs.append([Vector3(-8.0, 0, 8.2 - float(wi) * 1.55), PI / 2.0])
+	for c in range(9):
+		rack_defs.append([Vector3(-16.0 + float(c) * 4.0, 0, -8.0), 0.0])
+	for ei in range(3):
+		rack_defs.append([Vector3(17.2, 0, -4.5 + float(ei) * 2.2), -PI / 2.0])
+	for cab_idx in range(rack_defs.size()):
+		var cdef: Array = rack_defs[cab_idx]
+		var cab := Node3D.new()
+		cab.name = "Rack_%d" % cab_idx
+		cab.position = cdef[0]
+		cab.rotation.y = float(cdef[1])
+		add_child(cab)
+		var glb_cab = GLB_RACK.instantiate()
+		cab.add_child(glb_cab)
+		_collider_box(cab, Vector3(0, 2.2, 0), Vector3(1.85, 4.4, 1.2), "rack", cab_idx)
+		var cover := _box(cab, Vector3(0, 2.2, 0.7), Vector3(1.62, 4.1, 0.08), _mat(Color(0.35, 0.38, 0.45), 0.9, 0.1), "cabinet_cover")
+		cover.visible = false
+		cabinet_covers.append(cover)
+		var lbl := Label3D.new()
+		lbl.text = "R-%d" % (cab_idx + 1)
+		lbl.font_size = 64
+		lbl.pixel_size = 0.008
+		lbl.modulate = COL_AMBER
+		lbl.position = Vector3(0, 4.65, 0.62)
+		cab.add_child(lbl)
+		for s_idx in range(6):
+			var y := 0.62 + float(s_idx) * 0.62
+			var plate_mat := _mat(Color(0.07, 0.08, 0.09), 0.6, 0.3)
+			var plate := _box(cab, Vector3(0, y, 0.56), Vector3(1.5, 0.52, 0.07), plate_mat, "unit_blank")
+			slot_blanks.append(plate)
+			var unit = GLB_UNIT.instantiate()
+			unit.name = "Unit"
+			unit.position = Vector3(0, y, 0.27)
+			unit.visible = false
+			cab.add_child(unit)
+			slot_units.append(unit)
+			var face_mat: StandardMaterial3D = null
+			var face := _find_node(unit, "Face") as MeshInstance3D
+			if face and face.mesh and face.mesh.get_surface_count() > 0:
+				var src_mat := face.mesh.surface_get_material(0) as StandardMaterial3D
+				if src_mat:
+					face_mat = src_mat.duplicate()
+					face.set_surface_override_material(0, face_mat)
+			slot_face_mats.append(face_mat)
+			var led_mats: Array = []
+			for lname in ["LED1", "LED2", "LED3"]:
+				var led_node := _find_node(unit, lname) as MeshInstance3D
+				var lm: StandardMaterial3D = null
+				if led_node and led_node.mesh:
+					var lsrc := led_node.mesh.surface_get_material(0) as StandardMaterial3D
+					if lsrc:
+						lm = lsrc.duplicate()
+						led_node.material_override = lm
+				led_mats.append(lm)
+			slot_led_mats.append(led_mats)
+			slot_led_base.append([COL_GREEN, COL_TEAL, Color(0.2, 0.22, 0.24)])
+			_collider_box(cab, Vector3(0, y, 0.64), Vector3(1.55, 0.54, 0.22), "slot", cab_idx * 6 + s_idx)
+
+	# кабельные трассы: северный ряд зала, восточная стена, мастерская
 	var tray_mat := _mat(Color(0.2, 0.22, 0.25), 0.5, 0.7)
 	var cable_cols := [COL_AMBER, COL_TEAL, Color(0.55, 0.3, 0.75), Color(0.2, 0.2, 0.22)]
-	for rz in [row_a_z, row_b_z]:
-		_box(self, Vector3(0, 5.05, rz), Vector3(36, 0.1, 0.55), tray_mat, "cable_tray")
-		for ci in range(cable_cols.size()):
-			var cc := _cyl(self, Vector3(0, 4.92, rz - 0.18 + float(ci) * 0.12), 0.035, 36.0, _mat(cable_cols[ci], 0.45, 0.1), "cable")
-			cc.rotation.z = PI / 2.0
+	_box(self, Vector3(0, 5.05, -8.0), Vector3(36, 0.1, 0.55), tray_mat, "cable_tray_north")
+	for ci in range(cable_cols.size()):
+		var cc := _cyl(self, Vector3(0, 4.92, -8.18 + float(ci) * 0.12), 0.035, 36.0, _mat(cable_cols[ci], 0.45, 0.1), "cable")
+		cc.rotation.z = PI / 2.0
+	_box(self, Vector3(16.8, 5.05, -2.3), Vector3(0.55, 0.1, 9.0), tray_mat, "cable_tray_east")
+	_box(self, Vector3(-7.4, 5.05, 5.0), Vector3(0.55, 0.1, 7.5), tray_mat, "cable_tray_workshop")
+
 	# большой экран на задней стене
 	var screen_mat := _mat(Color(0.03, 0.10, 0.12), 0.4, 0.0, Color(0.1, 0.35, 0.35), 0.7)
 	_box(self, Vector3(0, 5.7, -12.9), Vector3(11.5, 2.8, 0.18), screen_mat, "big_screen")
@@ -392,8 +432,8 @@ func _make_terminal(pos: Vector3, title: String, kind: String, col: Color) -> vo
 func _build_workbench() -> void:
 	var root := Node3D.new()
 	root.name = "Workbench"
-	root.position = Vector3(4.9, 0, -0.6)
-	root.rotation.y = -PI / 2.0
+	root.position = Vector3(-4.6, 0, 5.2)
+	root.rotation.y = PI / 2.0
 	add_child(root)
 	var metal := _mat(Color(0.2, 0.22, 0.25), 0.5, 0.6)
 	var wood := _mat(Color(0.35, 0.26, 0.16), 0.8, 0.05)
@@ -487,6 +527,12 @@ func _sync_props() -> void:
 	_sync_stage_visuals()
 
 func _sync_stage_visuals() -> void:
+	if not door1_open and Game.stage >= 1:
+		door1_open = true
+		_open_door(door1)
+	if not door2_open and Game.stage >= 2:
+		door2_open = true
+		_open_door(door2)
 	for ci in cabinet_covers.size():
 		(cabinet_covers[ci] as Node3D).visible = ci * 6 >= Game.slots_cap()
 	if stage_fence_wide:
@@ -504,7 +550,7 @@ func _build_drones() -> void:
 func _update_drones(delta: float) -> void:
 	for dr in drones:
 		var node: Node3D = dr.node
-		node.visible = Game.stage >= 1
+		node.visible = Game.stage >= 2
 		if not node.visible:
 			continue
 		dr.t = float(dr.t) + delta * float(dr.speed)
@@ -601,6 +647,10 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_update_drones(delta)
 	tick_acc += delta
+	save_counter += delta
+	if save_counter >= 5.0:
+		save_counter = 0.0
+		Game.save()
 	if tick_acc >= 0.1:
 		tick_acc = 0.0
 		Game.tick(0.1)
