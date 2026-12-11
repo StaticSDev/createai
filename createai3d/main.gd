@@ -218,6 +218,14 @@ var gui_theme: Theme
 var hotbar_box: HBoxContainer
 var hotbar_panel: PanelContainer
 var sel_storage := 0
+var look_yaw := 0.0
+var look_pitch := 0.0
+var smooth_yaw := 0.0
+var smooth_pitch := 0.0
+var mouse_dx := 0.0
+var mouse_dy := 0.0
+var bob_phase := 0.0
+var bob_weight := 0.0
 var pending_delete_until := 0.0
 var ambient_hot := 0.0
 var hot_until := 0.0
@@ -2898,20 +2906,52 @@ func _update_train_ui() -> void:
 # ============ ВВОД / КАМЕРА / ВЗАИМОДЕЙСТВИЕ ============
 func _physics_process(delta: float) -> void:
 	if mode != "walk" or panel_open:
+		mouse_dx = 0.0
+		mouse_dy = 0.0
 		return
-	var dir3 := Vector3.ZERO
-	dir3 += -player.global_transform.basis.z * ((1.0 if Input.is_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_key_pressed(KEY_S) else 0.0))
-	dir3 += player.global_transform.basis.x * ((1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0))
-	dir3.y = 0.0
-	if dir3.length() > 0.01:
-		dir3 = dir3.normalized()
-	var speed := 10.0 if Input.is_key_pressed(KEY_SHIFT) else 5.5
-	player.velocity.x = dir3.x * speed
-	player.velocity.z = dir3.z * speed
-	player.velocity.y -= 22.0 * delta
-	if player.is_on_floor() and Input.is_key_pressed(KEY_SPACE):
-		player.velocity.y = 7.5
+	look_yaw -= mouse_dx * 0.0021
+	look_pitch = clampf(look_pitch - mouse_dy * 0.0021, -1.35, 1.35)
+	mouse_dx = 0.0
+	mouse_dy = 0.0
+	var look_sm := 1.0 - exp(-30.0 * delta)
+	smooth_yaw = lerpf(smooth_yaw, look_yaw, look_sm)
+	smooth_pitch = lerpf(smooth_pitch, look_pitch, look_sm)
+	player.rotation.y = smooth_yaw
+	head.rotation.x = smooth_pitch
+	var fwd := Vector3(-sin(smooth_yaw), 0, -cos(smooth_yaw))
+	var right := Vector3(cos(smooth_yaw), 0, -sin(smooth_yaw))
+	var wish := Vector3.ZERO
+	wish += right * ((1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0))
+	wish += fwd * ((1.0 if Input.is_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_key_pressed(KEY_S) else 0.0))
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	var sprinting: bool = Input.is_key_pressed(KEY_SHIFT) and wish.length() > 0.1
+	var speed := 10.0 if sprinting else 5.4
+	var target := wish * speed
+	var on_floor := player.is_on_floor()
+	var accel := 14.0 if on_floor else 3.0
+	var blend := 1.0 - exp(-accel * delta)
+	player.velocity.x = lerpf(player.velocity.x, target.x, blend)
+	player.velocity.z = lerpf(player.velocity.z, target.z, blend)
+	if on_floor:
+		if Input.is_key_pressed(KEY_SPACE):
+			player.velocity.y = 7.4
+		elif player.velocity.y < 0.0:
+			player.velocity.y = -0.5
+	else:
+		player.velocity.y -= 24.0 * delta
 	player.move_and_slide()
+	var speed2d := Vector2(player.velocity.x, player.velocity.z).length()
+	var moving_ground: bool = on_floor and speed2d > 0.6
+	if moving_ground:
+		bob_phase += delta * speed2d * 1.7
+	bob_weight = lerpf(bob_weight, 1.0 if moving_ground else 0.0, 1.0 - exp(-8.0 * delta))
+	head.position.y = 0.62 + sin(bob_phase * 2.0) * 0.032 * bob_weight
+	var strafe_in := (1.0 if Input.is_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_key_pressed(KEY_A) else 0.0)
+	var roll_target := -strafe_in * 0.014 + sin(bob_phase) * 0.004 * bob_weight
+	walk_cam.rotation.z = lerpf(walk_cam.rotation.z, roll_target, 1.0 - exp(-10.0 * delta))
+	var target_fov := 79.0 if sprinting else 72.0
+	walk_cam.fov = lerpf(walk_cam.fov, target_fov, 1.0 - exp(-8.0 * delta))
 
 func _process(delta: float) -> void:
 	_update_drones(delta)
@@ -2982,8 +3022,8 @@ func _input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if event is InputEventMouseMotion and mode == "walk" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm := event as InputEventMouseMotion
-		player.rotation.y -= mm.relative.x * 0.0022
-		head.rotation.x = clampf(head.rotation.x - mm.relative.y * 0.0022, -1.4, 1.4)
+		mouse_dx += mm.relative.x
+		mouse_dy += mm.relative.y
 	if mode == "orbit":
 		if event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
@@ -3010,6 +3050,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _toggle_mode() -> void:
 	if mode == "orbit":
 		mode = "walk"
+		look_yaw = player.rotation.y
+		smooth_yaw = player.rotation.y
+		look_pitch = head.rotation.x
+		smooth_pitch = head.rotation.x
+		mouse_dx = 0.0
+		mouse_dy = 0.0
 		walk_cam.current = true
 		orbit_cam.current = false
 		hint_lbl.text = "WASD — движение · мышь — обзор · Shift — бег · E — поставить/снять сервер · R — стойка · 1-9 — выбор со склада · F — орбита · H — окно"

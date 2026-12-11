@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreateAI 3D — прототипы GUI</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#101318;color:#e8edf2;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;padding:28px}
+  h1{font-size:26px;margin:0 0 6px}
+  p.sub{color:#8b96a5;margin:0 0 24px;max-width:780px;line-height:1.5}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px;max-width:1400px}
+  a.card{display:block;text-decoration:none;color:inherit;background:#1a1f27;border:1px solid #2c333f;border-radius:14px;padding:18px;transition:.18s}
+  a.card:hover{transform:translateY(-3px);border-color:#e8a33d;background:#20262f}
+  .num{font-size:12px;color:#e8a33d;font-weight:700;letter-spacing:.12em}
+  .card h2{margin:8px 0 6px;font-size:19px}
+  .card p{margin:0;color:#9aa7b5;font-size:13.5px;line-height:1.5}
+  .open{margin-top:14px;display:inline-block;background:#e8a33d;color:#171310;font-weight:700;font-size:13px;padding:8px 14px;border-radius:8px}
+  .note{margin-top:26px;color:#77828f;font-size:13px;max-width:900px;line-height:1.6}
+  code{background:#232a34;padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>CreateAI 3D — 10 прототипов GUI</h1>
+<p class="sub">Каждый прототип — один файл, одинаковое содержание (ресурсы, карта стоек, серверы, обучение),
+разный визуальный стиль. Кликай, смотри вживую, выбирай номер — переделаю игровой GUI под выбранный стиль.</p>
+<div class="grid">
+  <a class="card" href="p01-cyberpunk/index.html"><span class="num">01</span><h2>Cyberpunk Neon</h2><p>Неон циан/маджента, скошенные clip-path панели, glow, агрессивный игровой HUD.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p02-glass/index.html"><span class="num">02</span><h2>Glassmorphism</h2><p>Стеклянные панели с blur, мягкие цветные пятна фона, тонкие светлые бордеры.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p03-terminal/index.html"><span class="num">03</span><h2>Industrial Terminal</h2><p>Чёрный терминал, моноширинный зелёно-янтарный текст, ASCII-рамки, таблицы.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p04-pult/index.html"><span class="num">04</span><h2>Command Deck</h2><p>Пульт управления космическим кораблём: лампочки, шильдики, янтарь и циан.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p05-light/index.html"><span class="num">05</span><h2>Light Dashboard</h2><p>Светлая SaaS-админка: белый фон, синий акцент, мягкие тени. Контрастный вариант.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p06-synthwave/index.html"><span class="num">06</span><h2>Synthwave</h2><p>Ретро-аркада: фиолет, розовый неон, сетка на горизонте, хром.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p07-premium/index.html"><span class="num">07</span><h2>Dark Premium</h2><p>Как Linear/Vercel: глубокий тёмный, тонкие бордеры, сдержанный индиго-акцент.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p08-blueprint/index.html"><span class="num">08</span><h2>Blueprint</h2><p>Чертёж на синей миллиметровке: белые технические линии и подписи.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p09-rpg/index.html"><span class="num">09</span><h2>RPG HUD</h2><p>Инвентарь как в RPG: тёмное дерево, золотые рамы с заклёпками, щиты.</p><span class="open">Открыть →</span></a>
+  <a class="card" href="p10-bento/index.html"><span class="num">10</span><h2>Bento Grid</h2><p>Бенто-дашборд: крупные плитки-виджеты разного размера, витринный стиль.</p><span class="open">Открыть →</span></a>
+</div>
+<p class="note">Напиши номер выбранного прототипа (или несколько для микса) — перенесу его стиль в игровой Godot GUI:
+тему, панели, кнопки, анимации и раскладку. Прототипы лежат в <code>prototypes/pXX-*/index.html</code>, каждый — один самодостаточный файл.</p>
+</body>
+</html>

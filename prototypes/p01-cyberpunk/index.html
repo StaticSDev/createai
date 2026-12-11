@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920">
+<title>CreateAI 3D — CYBERPUNK NEON</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#05060f; --panel:#0a0d1f; --panel2:#0d1128; --line:#00e5ff; --mag:#ff2bd6; --yel:#ffe600;
+  --cyan:#00f0ff; --red:#ff1744; --green:#00ff9d; --txt:#d7f7ff; --dim:#6f8ca3;
+}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(900px 500px at 15% 0%, rgba(255,43,214,.16), transparent 60%),
+    radial-gradient(1000px 600px at 90% 100%, rgba(0,240,255,.14), transparent 60%),
+    linear-gradient(rgba(0,240,255,.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,240,255,.045) 1px, transparent 1px),
+    var(--bg);
+  background-size:auto,auto,48px 48px,48px 48px,auto;
+  color:var(--txt); font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  overflow:hidden; min-width:1280px;
+}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); opacity:.55}
+.scanbeam{position:fixed;left:0;right:0;height:90px;top:-90px;z-index:51;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(0,240,255,.07),transparent); animation:beam 7s linear infinite}
+@keyframes beam{to{transform:translateY(120vh)}}
+@keyframes pulseRed{0%,100%{box-shadow:0 0 0 rgba(255,23,68,0); border-color:#ff1744}50%{box-shadow:0 0 22px rgba(255,23,68,.9), inset 0 0 18px rgba(255,23,68,.35); border-color:#ff5c7a}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes panelIn{from{opacity:0;transform:translateY(18px) scale(.99);clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}to{opacity:1;transform:none;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}}
+@keyframes flicker{0%,100%{opacity:1}92%{opacity:1}93%{opacity:.4}94%{opacity:1}97%{opacity:.6}98%{opacity:1}}
+.clip{clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+.clip-s{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.panel{background:linear-gradient(160deg,rgba(0,240,255,.07),rgba(13,17,40,.96) 35%,rgba(255,43,214,.05));border:1px solid rgba(0,240,255,.45);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 18px rgba(0,240,255,.12), inset 0 0 24px rgba(0,240,255,.04)}
+h2.sec{font-size:13px;letter-spacing:.22em;color:var(--cyan);text-transform:uppercase;text-shadow:0 0 8px var(--cyan)}
+button{font-family:inherit;cursor:pointer;color:var(--txt);background:#0b1026;border:1px solid rgba(0,240,255,.5)}
+button:hover{border-color:var(--mag);color:#fff;box-shadow:0 0 12px rgba(255,43,214,.55);text-shadow:0 0 8px var(--mag)}
+button:active{transform:translateY(1px) scale(.98)}
+/* HEADER */
+header{height:76px;display:flex;align-items:center;gap:18px;padding:10px 22px;border-bottom:2px solid var(--mag);background:linear-gradient(90deg,rgba(255,43,214,.14),rgba(5,6,15,.92) 40%,rgba(0,240,255,.12));box-shadow:0 4px 24px rgba(255,43,214,.25);position:relative;z-index:5}
+.logo{font-size:34px;font-weight:900;letter-spacing:.02em;line-height:1;text-shadow:2px 2px 0 var(--mag),-2px -1px 0 var(--cyan),0 0 18px rgba(0,240,255,.8);animation:flicker 4s infinite;white-space:nowrap}
+.logo b{color:var(--yel);font-size:16px;vertical-align:super;text-shadow:0 0 10px var(--yel)}
+.logo small{display:block;font-size:9px;letter-spacing:.42em;color:var(--cyan);text-shadow:0 0 8px var(--cyan);font-weight:700;margin-top:3px}
+.chips{display:flex;gap:10px;flex:1;flex-wrap:nowrap}
+.chip{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);background:rgba(0,240,255,.08);border:1px solid rgba(0,240,255,.35);padding:8px 16px 8px 20px;white-space:nowrap}
+.chip span{display:block;font-size:9px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+.chip strong{font-size:17px;color:#fff;text-shadow:0 0 10px var(--cyan)}
+.chip.money strong{color:var(--green);text-shadow:0 0 10px var(--green)}
+.chip.power strong{color:var(--yel);text-shadow:0 0 10px var(--yel)}
+.chip.rp strong{color:var(--mag)}
+.tier{width:270px;flex:none}
+.tier .tlabel{display:flex;justify-content:space-between;font-size:10px;letter-spacing:.18em;color:var(--mag);text-shadow:0 0 8px var(--mag);font-weight:800;margin-bottom:5px}
+.tierbar{height:14px;background:#14102b;border:1px solid var(--mag);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);overflow:hidden}
+.tierbar i{display:block;height:100%;width:78%;background:repeating-linear-gradient(45deg,var(--mag) 0 10px,#b400ff 10px 20px);box-shadow:0 0 16px var(--mag)}
+.av{width:46px;height:46px;flex:none;display:grid;place-items:center;font-weight:900;font-size:18px;color:#05060f;background:linear-gradient(135deg,var(--cyan),var(--mag));clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);box-shadow:0 0 16px rgba(255,43,214,.7)}
+/* LAYOUT */
+main{display:grid;grid-template-columns:350px 1fr 480px;gap:14px;padding:14px 18px 0;height:calc(100vh - 76px - 92px)}
+.view{display:none;height:100%;animation:panelIn .32s ease both}
+.view.on{display:block}
+body:not([data-view="racks"]) #detailCol{display:none}
+body:not([data-view="racks"]) main{grid-template-columns:350px 1fr 0}
+body:not([data-view="racks"]) #leftCol{grid-column:1}
+body:not([data-view="racks"]) #centerCol{grid-column:2}
+/* LEFT */
+#leftCol{display:flex;flex-direction:column;gap:14px;min-height:0}
+.sysmini{padding:16px}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed rgba(0,240,255,.25);font-size:13px}
+.kv b{color:#fff;text-shadow:0 0 8px var(--cyan)}
+.kv .hot{color:var(--red)!important;text-shadow:0 0 10px var(--red)}
+.miniBars{margin-top:12px}
+.mrow{display:grid;grid-template-columns:78px 1fr 52px;gap:8px;align-items:center;font-size:11px;margin:7px 0;color:var(--dim);letter-spacing:.08em}
+.bar{height:9px;background:#11162e;border:1px solid rgba(0,240,255,.35);clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--mag));box-shadow:0 0 10px var(--cyan)}
+.trainIdle{margin-top:auto;padding:18px;border-color:var(--yel);box-shadow:0 0 18px rgba(255,230,0,.18)}
+.trainIdle h2{color:var(--yel);text-shadow:0 0 10px var(--yel)}
+.statusLine{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px}
+.dot{width:10px;height:10px;background:var(--yel);box-shadow:0 0 12px var(--yel);animation:blink 1.2s infinite;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.prog{height:16px;background:#151126;border:1px solid rgba(255,230,0,.5);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);overflow:hidden;margin:10px 0}
+.prog i{display:block;width:2%;height:100%;background:repeating-linear-gradient(45deg,var(--yel) 0 8px,#ff8a00 8px 16px)}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}
+.metrics div{background:rgba(0,0,0,.35);border:1px solid rgba(0,240,255,.25);padding:8px;text-align:center}
+.metrics span{display:block;font-size:9px;letter-spacing:.14em;color:var(--dim)}
+.metrics strong{font-size:16px;color:#fff}
+.log{font-family:Consolas,"Courier New",monospace;font-size:11px;line-height:1.55;color:#8beaff;background:rgba(0,0,0,.45);border-left:3px solid var(--mag);padding:9px 10px}
+.log time{color:var(--mag)}
+/* MAP */
+.mapHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.mapHead .warn{color:var(--red);font-weight:800;letter-spacing:.12em;font-size:12px;text-shadow:0 0 10px var(--red);animation:blink 1s infinite}
+.rackGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.tile{position:relative;padding:14px 12px 12px;min-height:118px;text-align:left;background:linear-gradient(150deg,rgba(0,240,255,.09),#0a0e24 55%);border:1px solid rgba(0,240,255,.4);clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);transition:.15s}
+.tile:hover{border-color:var(--mag);transform:translateY(-3px);box-shadow:0 0 18px rgba(255,43,214,.45)}
+.tile.sel{border:2px solid var(--yel);background:linear-gradient(150deg,rgba(255,230,0,.16),#17122b);box-shadow:0 0 20px rgba(255,230,0,.45)}
+.tile .rn{font-size:22px;font-weight:900;color:#fff;text-shadow:0 0 10px var(--cyan);display:flex;justify-content:space-between}
+.tile .rn em{font-style:normal;font-size:10px;color:var(--green);text-shadow:0 0 8px var(--green);letter-spacing:.1em}
+.tile.hot .rn{color:#fff;text-shadow:0 0 12px var(--red)}
+.tile.hot{background:linear-gradient(150deg,rgba(255,23,68,.28),#1a0a18);animation:pulseRed 1.1s infinite}
+.tile.hot .rn em{color:var(--red);text-shadow:0 0 10px var(--red)}
+.slotsDots{display:flex;gap:4px;margin:10px 0 8px}
+.slotsDots i{flex:1;height:8px;background:var(--cyan);box-shadow:0 0 6px var(--cyan);clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%)}
+.slotsDots i.off{background:#232947;box-shadow:none}
+.tile .meta{font-size:12px;color:var(--dim);line-height:1.5}
+.tile .meta b{color:var(--txt)}
+.tile .temp{font-size:15px;font-weight:800;color:var(--cyan);text-shadow:0 0 8px var(--cyan)}
+.tile.hot .temp{color:#ff5c7a;text-shadow:0 0 10px var(--red)}
+.tempbar{height:6px;background:#11162e;margin-top:8px;border:1px solid rgba(255,255,255,.15)}
+.tempbar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--yel),var(--red))}
+.legend{display:flex;gap:16px;margin-top:14px;font-size:11px;color:var(--dim);letter-spacing:.08em}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;border:1px solid var(--cyan)}
+/* DETAIL */
+#detailCol{padding:18px;overflow:hidden;display:flex;flex-direction:column}
+.detailHead{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid var(--mag);padding-bottom:12px;margin-bottom:12px}
+#dTitle{font-size:30px;font-weight:900;color:#fff;text-shadow:2px 2px 0 var(--mag),0 0 16px var(--cyan)}
+.detailHead p{font-size:12px;color:var(--dim);margin-top:4px;letter-spacing:.1em}
+.badge{font-size:11px;font-weight:800;letter-spacing:.12em;padding:6px 10px;color:#05060f;background:var(--green);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);box-shadow:0 0 14px rgba(0,255,157,.6)}
+.slot{border:1px solid rgba(0,240,255,.35);background:rgba(0,0,0,.38);padding:10px 12px;margin-bottom:9px;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.slotTop{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.slotTop b{color:#fff;letter-spacing:.08em}
+.slotTop span{color:var(--dim);font-size:11px}
+.slotSpec{font-size:13px;margin:6px 0 9px;color:var(--txt)}
+.slotSpec .oc{color:var(--yel);font-weight:800}
+.slotBtns{display:flex;gap:7px}
+.slotBtns button{flex:1;padding:7px 4px;font-size:12px;font-weight:800;letter-spacing:.04em;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+.btnOC{background:rgba(255,43,214,.18);border-color:var(--mag);color:#ffd7fb}
+.btnSell{background:rgba(0,255,157,.14);border-color:var(--green);color:#c8ffe9}
+.slot.empty{opacity:.65;border-style:dashed}
+.slot.empty .slotSpec{color:var(--dim)}
+/* PANELS shared */
+.panelPage{padding:20px;height:100%;overflow:hidden;display:flex;flex-direction:column}
+.panelPage h1{font-size:28px;letter-spacing:.06em;color:#fff;text-shadow:2px 2px 0 var(--mag),0 0 16px var(--cyan);margin-bottom:4px}
+.panelPage .sub{color:var(--dim);font-size:13px;margin-bottom:16px;letter-spacing:.08em}
+.presetGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.preset{padding:14px;text-align:left;position:relative}
+.preset .pname{font-size:18px;font-weight:900;color:#fff}
+.preset .pspec{font-size:12px;color:var(--dim);margin:5px 0 10px;line-height:1.5}
+.preset .price{font-size:18px;font-weight:900;color:var(--green);text-shadow:0 0 10px rgba(0,255,157,.7)}
+.preset .buy{float:right;padding:8px 16px;font-weight:900;background:rgba(255,43,214,.18);border-color:var(--mag);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.preset:hover{transform:translateY(-2px)}
+.constructor{margin-top:14px;padding:16px;border:1px solid var(--yel);background:rgba(255,230,0,.05);clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+.constructor h3{color:var(--yel);letter-spacing:.18em;font-size:13px;text-shadow:0 0 10px var(--yel);margin-bottom:12px}
+.consRow{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.field label{display:block;font-size:10px;letter-spacing:.16em;color:var(--dim);margin-bottom:5px}
+select{background:#070a1c;color:#fff;border:1px solid var(--cyan);padding:10px 12px;font-size:14px;min-width:170px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.consPrice{font-size:22px;font-weight:900;color:var(--green);text-shadow:0 0 12px var(--green);padding:8px 0}
+.bigBtn{padding:13px 26px;font-size:16px;font-weight:900;letter-spacing:.06em;color:#05060f;background:linear-gradient(90deg,var(--cyan),var(--green));border:none;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%,0 12px);box-shadow:0 0 18px rgba(0,240,255,.5)}
+.bigBtn:hover{filter:brightness(1.15);text-shadow:none;color:#000}
+/* TRAINING */
+.trainGrid{display:grid;grid-template-columns:1fr 430px;gap:16px;flex:1;min-height:0}
+.segGroup{margin-bottom:12px}
+.segGroup>span{display:block;font-size:10px;letter-spacing:.2em;color:var(--mag);text-shadow:0 0 8px var(--mag);margin-bottom:6px;font-weight:800}
+.segRow{display:flex;gap:7px;flex-wrap:wrap}
+.seg{padding:9px 14px;font-size:13px;font-weight:700;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.seg.on{background:linear-gradient(90deg,var(--cyan),#0088ff);color:#020617;border-color:var(--cyan);box-shadow:0 0 14px rgba(0,240,255,.7);text-shadow:none}
+.forecast{padding:16px;border:1px solid var(--mag);background:rgba(255,43,214,.05);clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);display:flex;flex-direction:column}
+.forecast .acc{font-size:42px;font-weight:900;color:#fff;text-shadow:0 0 14px var(--green),2px 2px 0 var(--mag);margin:4px 0}
+.checks{list-style:none;font-size:13px;line-height:1.9;margin:10px 0}
+.checks li::before{content:"✓ ";color:var(--green);font-weight:900;text-shadow:0 0 8px var(--green)}
+.stickyTrain{position:sticky;bottom:0;margin-top:12px;width:100%;padding:16px;font-size:18px;font-weight:900;color:#05060f;background:linear-gradient(90deg,var(--yel),#ff8a00);border:none;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%,0 16px);box-shadow:0 0 22px rgba(255,230,0,.55);animation:flicker 3s infinite}
+.stickyTrain:hover{filter:brightness(1.15);text-shadow:none}
+/* STUBS */
+.stubGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stubCard{padding:18px;min-height:170px}
+.stubCard .ic{font-size:34px;text-shadow:0 0 14px var(--cyan)}
+.stubCard h3{font-size:18px;color:#fff;margin:10px 0 8px;text-shadow:0 0 10px var(--cyan)}
+.stubCard p{font-size:13px;color:var(--dim);line-height:1.6}
+.stubCard .tag{display:inline-block;margin-top:12px;font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--yel);border:1px solid var(--yel);padding:5px 9px;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.stubCard .val{font-size:24px;font-weight:900;color:var(--green);margin-top:8px;text-shadow:0 0 10px rgba(0,255,157,.6)}
+/* DOCK */
+.dockWrap{height:92px;display:flex;align-items:center;justify-content:center;position:relative;z-index:6}
+.dock{display:flex;gap:10px;padding:12px 16px;background:linear-gradient(180deg,rgba(13,17,40,.97),rgba(5,6,15,.97));border:1px solid var(--cyan);border-top:2px solid var(--mag);box-shadow:0 -6px 26px rgba(0,240,255,.2),0 0 22px rgba(255,43,214,.25);clip-path:polygon(24px 0,calc(100% - 24px) 0,100% 24px,100% 100%,0 100%,0 24px)}
+.dockBtn{width:132px;padding:10px 6px 8px;text-align:center;background:rgba(0,240,255,.05);border:1px solid rgba(0,240,255,.35);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);transition:.15s}
+.dockBtn .ic{font-size:24px;display:block;line-height:1.1;text-shadow:0 0 10px var(--cyan)}
+.dockBtn .lb{font-size:13px;font-weight:800;letter-spacing:.08em;display:block;margin-top:4px}
+.dockBtn:hover{transform:translateY(-4px)}
+.dockBtn.on{background:linear-gradient(180deg,rgba(255,43,214,.35),rgba(0,240,255,.15));border-color:var(--yel);box-shadow:0 0 18px rgba(255,230,0,.55), inset 0 -3px 0 var(--yel);color:#fff}
+.dockBtn.on .lb{color:var(--yel);text-shadow:0 0 10px var(--yel)}
+.corner{position:fixed;width:26px;height:26px;z-index:52;pointer-events:none;border-color:var(--mag);border-style:solid;border-width:0}
+.c-tl{top:6px;left:6px;border-top-width:3px;border-left-width:3px}
+.c-tr{top:6px;right:6px;border-top-width:3px;border-right-width:3px}
+.c-bl{bottom:6px;left:6px;border-bottom-width:3px;border-left-width:3px}
+.c-br{bottom:6px;right:6px;border-bottom-width:3px;border-right-width:3px}
+@media(max-width:1500px){.chips .chip:nth-child(5){display:none}}
+</style>
+</head>
+<body data-view="racks">
+<div class="scanbeam"></div><span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
+
+<header>
+  <div class="logo">CreateAI<b>3D</b><small>NEURAL // COMPLEX</small></div>
+  <div class="chips">
+    <div class="chip money"><span>Баланс</span><strong id="balance">$10 431 325</strong></div>
+    <div class="chip"><span>Мощность</span><strong>101 175 TFLOPS</strong></div>
+    <div class="chip power"><span>Энерго</span><strong>353.4/374 кВт</strong></div>
+    <div class="chip"><span>Зал</span><strong>22°C</strong></div>
+    <div class="chip money"><span>Доход</span><strong>+$1554.7/сек</strong></div>
+    <div class="chip rp"><span>Рейтинг</span><strong>5 RP</strong></div>
+  </div>
+  <div class="tier">
+    <div class="tlabel"><span>ТИР</span><span>КОРПОРАЦИЯ ИИ</span><span>78%</span></div>
+    <div class="tierbar"><i></i></div>
+  </div>
+  <div class="av">AI</div>
+</header>
+
+<main>
+  <!-- LEFT -->
+  <aside id="leftCol">
+    <div class="panel clip sysmini">
+      <h2 class="sec">// Система зала</h2>
+      <div class="kv"><span>Кластеров онлайн</span><b>14 / 18</b></div>
+      <div class="kv"><span>Самая горячая стойка</span><b class="hot">R-3 · 84°C</b></div>
+      <div class="kv"><span>Охлаждение</span><b>ЧИЛЛЕР 82%</b></div>
+      <div class="kv"><span>Сеть / Аплинк</span><b>400 Гбит/с</b></div>
+      <div class="miniBars">
+        <div class="mrow"><span>GPU LOAD</span><div class="bar"><i style="width:86%"></i></div><span>86%</span></div>
+        <div class="mrow"><span>RAM</span><div class="bar"><i style="width:61%"></i></div><span>61%</span></div>
+        <div class="mrow"><span>NVME</span><div class="bar"><i style="width:44%"></i></div><span>44%</span></div>
+        <div class="mrow"><span>СЕТЬ</span><div class="bar"><i style="width:72%"></i></div><span>72%</span></div>
+      </div>
+    </div>
+
+    <div class="panel clip trainIdle">
+      <h2 class="sec">Обучение</h2>
+      <div class="statusLine"><span class="dot"></span><span><b>кластер простаивает</b> — нет активной задачи</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim)"><span>ПРОГРЕСС</span><span>0%</span></div>
+      <div class="prog"><i></i></div>
+      <div class="metrics">
+        <div><span>LOSS</span><strong>—</strong></div>
+        <div><span>ACCURACY</span><strong>—</strong></div>
+        <div><span>СКОРОСТЬ</span><strong>0 TF</strong></div>
+      </div>
+      <div class="log">
+        <div><time>[12:04:11]</time> worker-07: ожидание задачи…</div>
+        <div><time>[12:04:09]</time> scheduler: очередь пуста, GPU в idle</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER -->
+  <section id="centerCol" style="min-width:0;min-height:0">
+
+    <!-- RACKS VIEW -->
+    <div class="view on" id="view-racks">
+      <div class="mapHead">
+        <div><h2 class="sec" style="font-size:16px">// Карта стоек — зал A</h2><div style="font-size:12px;color:var(--dim);margin-top:3px">КЛИК ПО ТАЙЛУ → ДЕТАЛЬ СПРАВА · R-1..R-18</div></div>
+        <div class="warn">⚠ R-3: 84°C — ПЕРЕГРЕВ</div>
+      </div>
+      <div class="rackGrid" id="rackGrid"></div>
+      <div class="legend">
+        <span><i style="background:var(--cyan)"></i>СЛОТ ЗАНЯТ</span>
+        <span><i style="background:#232947"></i>ПУСТО</span>
+        <span><i style="background:var(--yel)"></i>ВЫБРАНА</span>
+        <span><i style="background:var(--red)"></i>КРИТ. ТЕМПЕРАТУРА</span>
+      </div>
+    </div>
+
+    <!-- SERVERS VIEW -->
+    <div class="view" id="view-servers">
+      <div class="panel clip panelPage">
+        <h1>СЕРВЕРЫ <span style="color:var(--mag);text-shadow:0 0 14px var(--mag)">▦</span></h1>
+        <div class="sub">ГОТОВЫЕ ПРЕСЕТЫ И КОНСТРУКТОР УЗЛА — МГНОВЕННАЯ УСТАНОВКА В СВОБОДНЫЕ СЛОТЫ</div>
+        <div class="presetGrid">
+          <button class="preset clip-s"><span class="buy">КУПИТЬ ▸</span><div class="pname">RTX 4090×4</div><div class="pspec">4× GPU · 330 TFLOPS · игровая ферма</div><div class="price">$4 500</div></button>
+          <button class="preset clip-s"><span class="buy">КУПИТЬ ▸</span><div class="pname">H100×8</div><div class="pspec">8× H100 · NVLink · обучение LLM</div><div class="price">$26 000</div></button>
+          <button class="preset clip-s"><span class="buy">КУПИТЬ ▸</span><div class="pname">TPU Pod</div><div class="pspec">TPU×4 · 128C · 8192GB · топ-кластер</div><div class="price">$95 000</div></button>
+          <button class="preset clip-s"><span class="buy">КУПИТЬ ▸</span><div class="pname">Data-узел</div><div class="pspec">EPYC · 512GB RAM · дата-лейк</div><div class="price">$1 900</div></button>
+          <button class="preset clip-s"><span class="buy">КУПИТЬ ▸</span><div class="pname">NVMe-массив</div><div class="pspec">RAID · 120TB · кэш датасетов</div><div class="price">$3 200</div></button>
+          <button class="preset clip-s"><span class="buy">КУПИТЬ ▸</span><div class="pname">Чиллер</div><div class="pspec">120 кВт холода · снижает −6°C залу</div><div class="price">$2 400</div></button>
+        </div>
+        <div class="constructor">
+          <h3>⚙ КОНСТРУКТОР СЕРВЕРА</h3>
+          <div class="consRow">
+            <div class="field"><label>GPU</label><select id="cGpu"><option value="3200">RTX 4090×4 — $3 200</option><option value="12000">H100×8 — $12 000</option><option value="48000">TPU Pod — $48 000</option></select></div>
+            <div class="field"><label>CPU</label><select id="cCpu"><option value="1400">EPYC 9654 — $1 400</option><option value="800">Xeon 8480 — $800</option><option value="2200">EPYC Genoa-X — $2 200</option></select></div>
+            <div class="field"><label>RAM</label><select id="cRam"><option value="1800">512 GB — $1 800</option><option value="900">256 GB — $900</option><option value="3400">1024 GB — $3 400</option></select></div>
+            <div><label style="display:block;font-size:10px;letter-spacing:.16em;color:var(--dim)">ИТОГО</label><div class="consPrice" id="consPrice">$6 400</div></div>
+            <button class="bigBtn" id="buildBtn">СОБРАТЬ ▸</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TRAINING VIEW -->
+    <div class="view" id="view-training">
+      <div class="panel clip panelPage">
+        <h1>ОБУЧЕНИЕ <span style="color:var(--cyan)">🧠</span></h1>
+        <div class="sub">КОНФИГУРАЦИЯ ЗАДАЧИ · ПРОГНОЗ ДО ЗАПУСКА · GEN-AРХИТЕКТУРА</div>
+        <div class="trainGrid">
+          <div style="overflow:auto;padding-right:6px">
+            <div class="segGroup"><span>ЗАДАЧА</span><div class="segRow" data-seg><button class="seg on">Классификация</button><button class="seg">Генерация текста</button><button class="seg">Видение</button><button class="seg">Мультимодал</button></div></div>
+            <div class="segGroup"><span>РАЗМЕР (+RAM)</span><div class="segRow" data-seg><button class="seg">S · 7B · 64GB RAM</button><button class="seg on">M · 70B · 256GB RAM</button><button class="seg">L · 405B · 1024GB RAM</button></div></div>
+            <div class="segGroup"><span>ДАТАСЕТ</span><div class="segRow" data-seg><button class="seg on">Web-2T</button><button class="seg">Code-400B</button><button class="seg">Image-5B</button><button class="seg">Свой CSV</button></div></div>
+            <div class="segGroup"><span>АРХИТЕКТУРА</span><div class="segRow" data-seg><button class="seg">Gen1</button><button class="seg">Gen2</button><button class="seg on">Gen3</button><button class="seg">Gen4</button><button class="seg">Gen5</button></div></div>
+            <div class="segGroup"><span>LR · СКОРОСТЬ ОБУЧЕНИЯ</span><div class="segRow" data-seg><button class="seg on">0.001</button><button class="seg">0.0003</button><button class="seg">0.003</button><button class="seg">cosine</button></div></div>
+            <div class="segGroup"><span>БАТЧ</span><div class="segRow" data-seg><button class="seg">16</button><button class="seg on">64</button><button class="seg">256</button><button class="seg">1024</button></div></div>
+            <button class="stickyTrain" id="trainBtn">Обучить модель за $92 940 ▸</button>
+          </div>
+          <div class="forecast">
+            <h2 class="sec">// Прогноз обучения</h2>
+            <div class="acc">≈99%</div>
+            <div style="font-size:12px;color:var(--dim);letter-spacing:.1em">ОЖИДАЕМАЯ ТОЧНОСТЬ · GEN3 · M · WEB-2T</div>
+            <canvas id="chart" width="390" height="190" style="width:100%;height:170px;margin-top:12px;background:rgba(0,0,0,.45);border:1px solid rgba(0,240,255,.3)"></canvas>
+            <div style="display:flex;gap:16px;font-size:11px;margin-top:6px"><span style="color:var(--mag)">━━ LOSS ↓</span><span style="color:var(--cyan)">━━ ACCURACY ↑</span></div>
+            <ul class="checks">
+              <li>VRAM хватает: 256GB &gt; 198GB нужно</li>
+              <li>Кластер свободен: 6 слотов TPU</li>
+              <li>Температура в норме: 22°C</li>
+              <li>Энергия: 353.4/374 кВт — запас есть</li>
+            </ul>
+            <div style="margin-top:auto;font-size:12px;color:var(--dim)">ВРЕМЯ: ≈ 11 ч 40 мин · РИСК ПЕРЕГРЕВА: НИЗКИЙ</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODELS -->
+    <div class="view" id="view-models">
+      <div class="panel clip panelPage">
+        <h1>МОДЕЛИ <span style="color:var(--mag)">📦</span></h1>
+        <div class="sub">РЕЕСТР ОБУЧЕННЫХ МОДЕЛЕЙ · ВЕРСИИ И МЕТРИКИ</div>
+        <div class="stubGrid">
+          <div class="panel clip-s stubCard"><div class="ic">📦</div><h3>Nexus-Gen3-M</h3><p>Классификация · 70B · Epoch 12/12. Готова к деплою в прод.</p><div class="val">99.1%</div><span class="tag">ACCURACY</span></div>
+          <div class="panel clip-s stubCard"><div class="ic">🧬</div><h3>Vision-X2</h3><p>Видение · детект объектов. Требует дообучения на своих данных.</p><div class="val">94.7%</div><span class="tag">mAP</span></div>
+          <div class="panel clip-s stubCard"><div class="ic">💬</div><h3>Talker-Gen2</h3><p>Генерация текста · чат. Устарела — обновить до Gen5.</p><div class="val">91.3%</div><span class="tag">ACCURACY</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCIENCE -->
+    <div class="view" id="view-science">
+      <div class="panel clip panelPage">
+        <h1>НАУКА <span style="color:var(--cyan)">⚗</span></h1>
+        <div class="sub">ИССЛЕДОВАНИЯ · RP · РАЗБЛОКИРОВКА ТЕХНОЛОГИЙ</div>
+        <div class="stubGrid">
+          <div class="panel clip-s stubCard"><div class="ic">⚗</div><h3>Оптимизация LR</h3><p>Снижение loss на 12% для Gen3–Gen5 архитектур.</p><div class="val">5 RP</div><span class="tag">ИЗУЧЕНО ✓</span></div>
+          <div class="panel clip-s stubCard"><div class="ic">❄</div><h3>Иммерсионное охлаждение</h3><p>−14°C стойкам, можно перегревать R-3 без последствий.</p><div class="val">40 RP</div><span class="tag">НУЖНО 40 RP</span></div>
+          <div class="panel clip-s stubCard"><div class="ic">🧠</div><h3>Gen6 Архитектура</h3><p>Следующее поколение: +60% TFLOPS на тех же TPU.</p><div class="val">120 RP</div><span class="tag">ЗАКРЫТО 🔒</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ORDERS -->
+    <div class="view" id="view-orders">
+      <div class="panel clip panelPage">
+        <h1>ЗАКАЗЫ <span style="color:var(--yel)">🛒</span></h1>
+        <div class="sub">КОММЕРЧЕСКИЕ ЗАДАЧИ · ОПЛАТА ЗА МОДЕЛИ И ВЫЧИСЛЕНИЯ</div>
+        <div class="stubGrid">
+          <div class="panel clip-s stubCard"><div class="ic">🛒</div><h3>Заказ #A-118</h3><p>Обучить классификатор под клиента. Дедлайн 48ч.</p><div class="val">+$248 000</div><span class="tag">ПРИНЯТЬ ▸</span></div>
+          <div class="panel clip-s stubCard"><div class="ic">☁</div><h3>Аренда H100</h3><p>Сдать 2 сервера H100×8 на 7 дней.</p><div class="val">+$36 400</div><span class="tag">СДАТЬ ▸</span></div>
+          <div class="panel clip-s stubCard"><div class="ic">🏆</div><h3>Хакатон ML</h3><p>Приз за лучшую Gen5-модель в открытом треке.</p><div class="val">+$500 000</div><span class="tag">УЧАСТВОВАТЬ ▸</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT DETAIL -->
+  <aside id="detailCol" class="panel clip">
+    <div class="detailHead">
+      <div><div id="dTitle">СТОЙКА R-5</div><p id="dSub">ЗАЛ A · РЯД 1 · 6/6 ЗАНЯТО · 25°C</p></div>
+      <span class="badge" id="dBadge">ONLINE</span>
+    </div>
+    <div id="slots" style="overflow:auto"></div>
+    <div style="margin-top:auto;padding-top:10px;border-top:1px dashed rgba(0,240,255,.35);font-size:12px;color:var(--dim);display:flex;justify-content:space-between"><span>ИТОГО МОЩНОСТЬ</span><b id="dPower" style="color:var(--cyan)">24 576 TFLOPS</b></div>
+  </aside>
+</main>
+
+<nav class="dockWrap">
+  <div class="dock" id="dock">
+    <button class="dockBtn clip-s" data-view="servers"><span class="ic">▦</span><span class="lb">Серверы</span></button>
+    <button class="dockBtn clip-s on" data-view="racks"><span class="ic">⚙</span><span class="lb">Стойки</span></button>
+    <button class="dockBtn clip-s" data-view="training"><span class="ic">🧠</span><span class="lb">Обучение</span></button>
+    <button class="dockBtn clip-s" data-view="models"><span class="ic">📦</span><span class="lb">Модели</span></button>
+    <button class="dockBtn clip-s" data-view="science"><span class="ic">⚗</span><span class="lb">Наука</span></button>
+    <button class="dockBtn clip-s" data-view="orders"><span class="ic">🛒</span><span class="lb">Заказы</span></button>
+  </div>
+</nav>
+
+<script>
+"use strict";
+var $=function(s){return document.querySelector(s)}, $$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+function fmt(n){return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g," ")}
+var balance=10431325;
+function renderBalance(){$("#balance").textContent="$"+fmt(balance)}
+
+/* ---- RACKS DATA ---- */
+var rackTypes=["TPU×4","H100×8","RTX4090×4","TPU×4","A100×8","RTX4090×4"];
+var racks=[];
+for(var i=1;i<=18;i++){
+  var occupied, temp, type;
+  if(i===3){occupied=5;temp=84;}
+  else if(i===5){occupied=6;temp=25;}
+  else if(i===7){occupied=0;temp=22;}
+  else if(i===12){occupied=3;temp=61;}
+  else{occupied=2+((i*7)%5);temp=24+((i*13)%34);}
+  type=rackTypes[i%rackTypes.length];
+  if(i===5)type="TPU×4";
+  racks.push({id:i,name:"R-"+i,occupied:occupied,temp:temp,type:type});
+}
+var SPEC={
+  "TPU×4":{cores:"128C",ram:"8192GB",tf:"4096 TF",price:46500},
+  "H100×8":{cores:"96C",ram:"640GB",tf:"1979 TF",price:26000},
+  "RTX4090×4":{cores:"64C",ram:"256GB",tf:"330 TF",price:4500},
+  "A100×8":{cores:"80C",ram:"512GB",tf:"1248 TF",price:18000}
+};
+var selected=5; // R-5
+var slotState={}; // "R-5:0" -> {oc, sold, removed}
+
+function slotKey(rid,idx){return rid+":"+idx}
+function getSlot(rid,idx){
+  var k=slotKey(rid,idx);
+  if(!slotState[k])slotState[k]={oc:0,state:"on"};
+  return slotState[k];
+}
+function renderTiles(){
+  var g=$("#rackGrid"); g.innerHTML="";
+  racks.forEach(function(r){
+    var hot=r.temp>=80;
+    var b=document.createElement("button");
+    b.className="tile clip-s"+(r.id===selected?" sel":"")+(hot?" hot":"");
+    b.dataset.rack=r.id;
+    var dots=""; for(var s=0;s<6;s++)dots+='<i class="'+(s<r.occupied?"":"off")+'"></i>';
+    var pct=Math.min(100,Math.round(r.temp/90*100));
+    b.innerHTML='<div class="rn">R-'+r.id+'<em>'+(hot?"⚠ HOT":"● LIVE")+'</em></div>'+
+      '<div class="slotsDots">'+dots+'</div>'+
+      '<div class="meta"><b>'+r.occupied+'/6 занято</b> · '+r.type+'<br><span class="temp">'+r.temp+'°C</span> · стойка</div>'+
+      '<div class="tempbar"><i style="width:'+pct+'%"></i></div>';
+    b.addEventListener("click",function(){selected=r.id;renderTiles();renderDetail();});
+    g.appendChild(b);
+  });
+}
+function renderDetail(){
+  var r=racks[selected-1], spec=SPEC[r.type];
+  $("#dTitle").textContent="СТОЙКА R-"+r.id;
+  $("#dSub").textContent="ЗАЛ A · РЯД "+(1+Math.floor((r.id-1)/6))+" · "+r.occupied+"/6 ЗАНЯТО · "+r.temp+"°C";
+  var badge=$("#dBadge");
+  if(r.temp>=80){badge.textContent="ПЕРЕГРЕВ";badge.style.background="#ff1744";badge.style.color="#fff";}
+  else if(r.occupied===0){badge.textContent="ПУСТА";badge.style.background="#ffe600";}
+  else{badge.textContent="ONLINE";badge.style.background="#00ff9d";badge.style.color="#05060f";}
+  var html="";
+  for(var s=0;s<6;s++){
+    var st=getSlot(r.id,s);
+    var n=s+1;
+    if(s>=r.occupied || st.state==="sold"){
+      html+='<div class="slot empty"><div class="slotTop"><b>СЛОТ '+n+'</b><span>ПУСТО</span></div><div class="slotSpec">Свободно — установить сервер</div><div class="slotBtns"><button class="btnOC" disabled style="opacity:.4">OC▸</button><button disabled style="opacity:.4">Снять</button><button class="btnSell" data-act="install" data-slot="'+s+'">+ Установить</button></div></div>';
+    } else if(st.state==="removed"){
+      html+='<div class="slot empty"><div class="slotTop"><b>СЛОТ '+n+' · '+r.type+'</b><span>СНЯТ</span></div><div class="slotSpec">'+r.type+' · '+spec.cores+' · '+spec.ram+' · '+r.temp+'°C · <span class="oc">OC '+st.oc+'%</span></div><div class="slotBtns"><button data-act="restore" data-slot="'+s+'">↩ Вернуть</button><button class="btnSell" data-act="sell" data-slot="'+s+'">Продать +$'+fmt(spec.price)+'</button></div></div>';
+    } else {
+      html+='<div class="slot"><div class="slotTop"><b>СЛОТ '+n+' · '+r.type+'</b><span>'+spec.tf+'</span></div>'+
+        '<div class="slotSpec">'+r.type+' · '+spec.cores+' · '+spec.ram+' · '+r.temp+'°C · <span class="oc">OC '+st.oc+'%</span></div>'+
+        '<div class="slotBtns"><button class="btnOC" data-act="oc" data-slot="'+s+'">OC▸</button><button data-act="remove" data-slot="'+s+'">Снять</button><button class="btnSell" data-act="sell" data-slot="'+s+'">Продать +$'+fmt(spec.price)+'</button></div></div>';
+    }
+  }
+  $("#slots").innerHTML=html;
+  $("#dPower").textContent=fmt(r.occupied*parseInt(spec.tf.replace(/\D/g,""),10)||0)+" TFLOPS";
+  $$("#slots [data-act]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var idx=+btn.dataset.slot, act=btn.dataset.act, st=getSlot(r.id,idx);
+      if(act==="oc"){st.oc=Math.min(40,st.oc+5);}
+      if(act==="remove"){st.state="removed";}
+      if(act==="restore"){st.state="on";}
+      if(act==="sell"){st.state="sold";balance+=spec.price;renderBalance();r.occupied=Math.max(0,r.occupied-1);}
+      if(act==="install"){st.state="on";st.oc=0;r.occupied=Math.min(6,r.occupied+1);balance-=4500;renderBalance();}
+      renderTiles();renderDetail();
+    });
+  });
+}
+
+/* ---- DOCKS / VIEWS ---- */
+function setView(name){
+  document.body.dataset.view=name;
+  $$(".dockBtn").forEach(function(b){b.classList.toggle("on",b.dataset.view===name)});
+  $$(".view").forEach(function(v){v.classList.toggle("on",v.id==="view-"+name)});
+  if(name==="training")drawChart();
+}
+$$(".dockBtn").forEach(function(b){b.addEventListener("click",function(){setView(b.dataset.view)})});
+
+/* ---- SEGMENTS ---- */
+$$("[data-seg]").forEach(function(row){
+  row.addEventListener("click",function(e){
+    if(e.target.tagName!=="BUTTON")return;
+    Array.prototype.forEach.call(row.querySelectorAll(".seg"),function(s){s.classList.remove("on")});
+    e.target.classList.add("on");
+  });
+});
+
+/* ---- CONSTRUCTOR ---- */
+function calcCons(){
+  var sum=+$("#cGpu").value + +$("#cCpu").value + +$("#cRam").value;
+  $("#consPrice").textContent="$"+fmt(sum);
+}
+["cGpu","cCpu","cRam"].forEach(function(id){$("#"+id).addEventListener("change",calcCons)});
+$("#buildBtn").addEventListener("click",function(){this.textContent="В СТРОЙКЕ ✓";var b=this;setTimeout(function(){b.textContent="СОБРАТЬ ▸"},1400)});
+calcCons();
+
+/* ---- TRAIN BUTTON ---- */
+$("#trainBtn").addEventListener("click",function(){
+  this.textContent="МОДЕЛЬ В ОЧЕРЕДИ… ОБУЧЕНИЕ СТАРТ";
+  var b=this; setTimeout(function(){b.textContent="Обучить модель за $92 940 ▸"},1800);
+});
+
+/* ---- CHART ---- */
+function drawChart(){
+  var c=$("#chart"); if(!c)return;
+  var ctx=c.getContext("2d"), W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="rgba(0,240,255,.18)";ctx.lineWidth=1;
+  for(var gx=0;gx<=W;gx+=39){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke();}
+  for(var gy=0;gy<=H;gy+=32){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();}
+  function plot(fn,color){
+    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.shadowColor=color;ctx.shadowBlur=8;ctx.beginPath();
+    for(var x=0;x<=W-16;x+=4){var y=fn(x/(W-16)); x===0?ctx.moveTo(8+x,y):ctx.lineTo(8+x,y);}
+    ctx.stroke();ctx.shadowBlur=0;
+  }
+  plot(function(t){return H-14 - (H-40)*(1-Math.exp(-3.2*t))},"#ff2bd6"); // loss decays
+  plot(function(t){return H-14 - (H-44)*(1-Math.exp(-2.4*t))},"#00f0ff"); // accuracy rises (inverted axis visually same curve family)
+  ctx.font="11px Consolas,monospace";ctx.fillStyle="#6f8ca3";
+  ctx.fillText("EPOCH 0",8,H-2);ctx.fillText("EPOCH 12",W-62,H-2);
+  ctx.fillStyle="#ff2bd6";ctx.fillText("loss 2.31→0.08",10,16);
+  ctx.fillStyle="#00f0ff";ctx.fillText("acc 18%→99%",10,30);
+}
+
+renderTiles(); renderDetail(); renderBalance();
+</script>
+</body>
+</html>
