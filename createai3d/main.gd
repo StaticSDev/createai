@@ -130,6 +130,7 @@ const TIERS := [
 ]
 const COL_AMBER := Color(0.91, 0.64, 0.24)
 const COL_TEAL := Color(0.44, 0.83, 0.75)
+const COL_RED := Color(0.95, 0.42, 0.32)
 const COL_GREEN := Color(0.62, 0.77, 0.42)
 const SAVE_PATH := "user://createai3d_save.json"
 const GLB_RACK := preload("res://assets/rack_cabinet.glb")
@@ -142,6 +143,7 @@ const GLB_DRONE := preload("res://assets/drone.glb")
 class Chart:
 	extends Control
 	var pts: Array = [] # Vector3(progress, loss01, acc01)
+	var ghost := false
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color(0.06, 0.07, 0.08))
@@ -151,12 +153,14 @@ class Chart:
 		var font := get_theme_default_font()
 		draw_string(font, Vector2(8, 16), "loss", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, COL_AMBER)
 		draw_string(font, Vector2(52, 16), "accuracy", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, COL_TEAL)
-		if pts.size() < 2:
+		if pts.size() < 2 and not ghost:
 			draw_string(font, Vector2(10, size.y * 0.6), "график появится во время обучения", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 0.6, 0.65))
 			return
 		_draw_line(0, COL_AMBER)
 		_draw_line(1, COL_TEAL)
 	func _draw_line(idx: int, col: Color) -> void:
+		if ghost:
+			col.a = 0.45
 		var prev := Vector2.ZERO
 		for i in pts.size():
 			var p: Vector3 = pts[i]
@@ -193,6 +197,24 @@ var sel_net := "eth25"
 var sel_psu := "none"
 var workers: Array = []
 var focus_rack := -1
+var sel_rack := 0
+var rack_search := ""
+var rack_filter := "all"
+var lab_bar: PanelContainer
+var lab_start_btn: Button
+var models_bar: PanelContainer
+var models_summary_lbl: Label
+var seg_groups := {}
+var arch_detail_lbl: Label
+var hyper_detail_lbl: Label
+var forecast_lbl: Label
+var forecast_bar: ProgressBar
+var check_labels := {}
+var epoch_slider: HSlider
+var models_filter := "all"
+var models_filter_btns := {}
+var pending_delete_id := -1
+var pending_delete_until := 0.0
 var ambient_hot := 0.0
 var hot_until := 0.0
 var game_time := 0.0
@@ -883,6 +905,36 @@ func _build_ui() -> void:
 	panel_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel_box.add_theme_constant_override("separation", 8)
 	scroll.add_child(panel_box)
+	lab_bar = PanelContainer.new()
+	lab_bar.add_theme_stylebox_override("panel", _style(Color(0.09, 0.1, 0.12, 0.98), COL_AMBER))
+	lab_bar.visible = false
+	pv.add_child(lab_bar)
+	var lhb := HBoxContainer.new()
+	lhb.add_theme_constant_override("separation", 10)
+	lab_bar.add_child(lhb)
+	lab_est_lbl = _lbl(lhb, "", 13, COL_TEAL, false)
+	lab_est_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lab_start_btn = _btn(lhb, "Обучить модель", true, "play")
+	lab_start_btn.custom_minimum_size = Vector2(248, 48)
+	lab_start_btn.pressed.connect(_on_start_train)
+	models_bar = PanelContainer.new()
+	models_bar.add_theme_stylebox_override("panel", _style(Color(0.09, 0.1, 0.12, 0.98), COL_AMBER))
+	models_bar.visible = false
+	pv.add_child(models_bar)
+	var mvb := VBoxContainer.new()
+	models_bar.add_child(mvb)
+	models_summary_lbl = _lbl(mvb, "", 13, COL_AMBER)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 6)
+	mvb.add_child(mrow)
+	var mgrp := ButtonGroup.new()
+	for fd in [["all", "Все"], ["ready", "Готово"], ["deployed", "В проде"]]:
+		var fb2 := _btn(mrow, fd[1])
+		fb2.toggle_mode = true
+		fb2.button_group = mgrp
+		fb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fb2.pressed.connect(_on_models_filter.bind(fd[0]))
+		models_filter_btns[fd[0]] = fb2
 	var foot := HBoxContainer.new()
 	pv.add_child(foot)
 	var save_b := _btn(foot, "Сохранить", false, "save")
@@ -1034,7 +1086,10 @@ func _rebuild_panel() -> void:
 		panel_box.remove_child(c)
 		c.queue_free()
 	chart = null
-	lab_est_lbl = null
+	if lab_bar:
+		lab_bar.visible = sel_tab == "lab"
+	if models_bar:
+		models_bar.visible = sel_tab == "models"
 	var a := agg()
 	match sel_tab:
 		"shop":
@@ -1203,62 +1258,150 @@ func _panel_shop(a: Dictionary) -> void:
 		b2.text = "Зал на максимуме (108)"
 	b2.pressed.connect(_on_expand.bind(cost))
 
+func _rack_matches(r: int, occ: int, max_t: float) -> bool:
+	match rack_filter:
+		"busy":
+			return occ > 0
+		"empty":
+			return occ == 0
+		"free":
+			return occ > 0 and occ < 6
+		"hot":
+			return max_t >= 78.0
+		"oc":
+			for s_idx in range(6):
+				var srv0 := _server_at(r, s_idx)
+				if not srv0.is_empty() and float(srv0.get("oc", 0.0)) > 0.0:
+					return true
+			return false
+	return true
+
+func _on_pick_rack(r: int) -> void:
+	sel_rack = clampi(r, 0, 17)
+	focus_rack = sel_rack
+	_rebuild_panel()
+
+func _on_rack_search(le: LineEdit) -> void:
+	rack_search = le.text
+	var q := rack_search.strip_edges().to_lower()
+	if q == "":
+		return
+	for srv in servers:
+		if str(srv.get("name", "")).to_lower().contains(q):
+			if int(srv.get("rack", -1)) >= 0:
+				sel_rack = int(srv.rack)
+				focus_rack = sel_rack
+				toast("Найден: %s в R-%d" % [str(srv.name), sel_rack + 1])
+			else:
+				toast("%s — на складе, поставь в стойку" % str(srv.name))
+			_rebuild_panel()
+			return
+	toast("Не найдено: " + rack_search)
+
 func _panel_racks() -> void:
 	var a := agg()
-	_lbl(panel_box, "Установлено %d/%d · свободно мощности %.1f кВт. Клик по стойке в 3D открывает её здесь. Сервер без установки на складе не работает." % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used))], 13, Color(0.7, 0.75, 0.8), true)
+	_lbl(panel_box, "Установлено %d/%d · свободно мощности %.1f кВт. Клик по стойке в 3D откроет её здесь. Сервер без установки не работает." % [_installed_count(), slots, maxf(0.0, float(a.power_cap) - float(a.power_used))], 13, Color(0.7, 0.75, 0.8), true)
 	var storage := _storage_list()
-	var first_empty := -1
-	for r0 in range(18):
-		var any0 := false
-		for s0 in range(6):
-			if not _server_at(r0, s0).is_empty():
-				any0 = true
-		if not any0 and first_empty < 0:
-			first_empty = r0
-	var skipped := 0
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 6)
+	panel_box.add_child(srow)
+	var le := LineEdit.new()
+	le.text = rack_search
+	le.placeholder_text = "Найти сервер по имени (напр. TPU или RTX4090)..."
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	srow.add_child(le)
+	var fb := _btn(srow, "Найти")
+	fb.pressed.connect(_on_rack_search.bind(le))
+	le.text_submitted.connect(func(_t: String) -> void: _on_rack_search(le))
+	var fob := OptionButton.new()
+	for fd in [["all", "Все стойки"], ["busy", "Занятые"], ["empty", "Пустые"], ["free", "Есть свободные слоты"], ["hot", "Горячие ≥78°C"], ["oc", "С разгоном"]]:
+		fob.add_item(fd[1])
+		fob.set_item_metadata(fob.item_count - 1, fd[0])
+		if str(fd[0]) == rack_filter:
+			fob.selected = fob.item_count - 1
+	fob.item_selected.connect(func(idx: int) -> void: rack_filter = str(fob.get_item_metadata(idx)); _rebuild_panel())
+	srow.add_child(fob)
+	_section("КАРТА СТОЕК")
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	panel_box.add_child(grid)
 	for r in range(18):
-		var has_any := false
+		var occ := 0
+		var max_t := 0.0
 		for s_idx in range(6):
-			if not _server_at(r, s_idx).is_empty():
-				has_any = true
-		if not has_any and r != first_empty:
-			skipped += 1
+			var srv0 := _server_at(r, s_idx)
+			if not srv0.is_empty():
+				occ += 1
+				max_t = maxf(max_t, float(srv0.temp))
+		if not _rack_matches(r, occ, max_t) and r != sel_rack:
 			continue
-		var marker := "  ▼ ВЫБРАНА" if r == focus_rack else ""
-		var v := _card("СТОЙКА R-%d%s" % [r + 1, marker], "", "", "rack")
-		for s_idx in range(6):
-			var srv := _server_at(r, s_idx)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 4)
-			v.add_child(row)
-			if srv.is_empty():
-				var el := _lbl(row, "Слот %d — пусто" % (s_idx + 1), 13, Color(0.5, 0.55, 0.6))
-				el.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				if not storage.is_empty():
-					var ob := OptionButton.new()
-					ob.custom_minimum_size = Vector2(150, 0)
-					for cand in storage:
-						ob.add_item(str(cand.name))
-						ob.set_item_metadata(ob.item_count - 1, int(cand.id))
-					row.add_child(ob)
-					var ib := _btn(row, "Поставить")
-					ib.pressed.connect(_on_install_slot.bind(r, s_idx, ob))
-			else:
-				var c: Dictionary = srv.get("custom", {})
-				var sl := _lbl(row, "%d. %s · %.0f°C · OC %d%%" % [s_idx + 1, str(srv.name), float(srv.temp), int(float(srv.get("oc", 0.0)) * 100.0)], 13, Color(0.88, 0.9, 0.92))
-				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				var row2 := HBoxContainer.new()
-				row2.add_theme_constant_override("separation", 4)
-				v.add_child(row2)
-				var ocb := _btn(row2, "OC %d%% ▸" % int(float(srv.get("oc", 0.0)) * 100.0))
-				ocb.pressed.connect(_on_oc_cycle.bind(int(srv.id)))
-				var un := _btn(row2, "Снять")
-				un.pressed.connect(_on_uninstall.bind(int(srv.id)))
-				var sellb := _btn(row2, "Продать +%s" % fmt_money(int(int(c.get("cost", 600)) * 0.5)))
-				sellb.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
-
-	if skipped > 0:
-		_lbl(panel_box, "Пустых стоек не показано: %d — появятся при установке серверов." % skipped, 12, Color(0.55, 0.6, 0.66), true)
+		var tile_txt := "R-%d\n%d/6" % [r + 1, occ]
+		if occ > 0:
+			tile_txt += "\n%.0f°C" % max_t
+		var tile := _btn(grid, tile_txt, r == sel_rack, "rack")
+		tile.custom_minimum_size = Vector2(112, 62)
+		tile.toggle_mode = true
+		tile.button_pressed = r == sel_rack
+		if max_t > 85.0:
+			tile.add_theme_color_override("font_color", Color(1.0, 0.5, 0.42))
+			tile.add_theme_color_override("font_pressed_color", Color(1.0, 0.5, 0.42))
+		elif max_t > 70.0:
+			tile.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
+			tile.add_theme_color_override("font_pressed_color", Color(1.0, 0.8, 0.45))
+		tile.pressed.connect(_on_pick_rack.bind(r))
+	var sel_occ := 0
+	var sel_maxt := 0.0
+	for s_idx in range(6):
+		var srv0 := _server_at(sel_rack, s_idx)
+		if not srv0.is_empty():
+			sel_occ += 1
+			sel_maxt = maxf(sel_maxt, float(srv0.temp))
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 8)
+	panel_box.add_child(nav)
+	var prev_b := _btn(nav, "< Пред")
+	prev_b.pressed.connect(_on_pick_rack.bind(sel_rack - 1))
+	var nav_lbl := _lbl(nav, "R-%d · занято %d/6 · макс. %.0f°C" % [sel_rack + 1, sel_occ, sel_maxt], 14, COL_AMBER)
+	nav_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var next_b := _btn(nav, "След >")
+	next_b.pressed.connect(_on_pick_rack.bind(sel_rack + 1))
+	_section("СТОЙКА R-%d — СЛОТЫ" % (sel_rack + 1))
+	var v := _card("R-%d · %d/6" % [sel_rack + 1, sel_occ], "", "", "rack")
+	for s_idx in range(6):
+		var srv := _server_at(sel_rack, s_idx)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		v.add_child(row)
+		if srv.is_empty():
+			var el := _lbl(row, "Слот %d — пусто" % (s_idx + 1), 13, Color(0.5, 0.55, 0.6))
+			el.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if not storage.is_empty():
+				var ob := OptionButton.new()
+				ob.custom_minimum_size = Vector2(200, 0)
+				for cand in storage:
+					ob.add_item(str(cand.name))
+					ob.set_item_metadata(ob.item_count - 1, int(cand.id))
+				row.add_child(ob)
+				var ib := _btn(row, "Поставить", false, "rack")
+				ib.pressed.connect(_on_install_slot.bind(sel_rack, s_idx, ob))
+		else:
+			var c: Dictionary = srv.get("custom", {})
+			var sl := _lbl(row, "%d. %s · %.0f°C · OC %d%%" % [s_idx + 1, str(srv.name), float(srv.temp), int(float(srv.get("oc", 0.0)) * 100.0)], 13, Color(0.88, 0.9, 0.92))
+			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var row2 := HBoxContainer.new()
+			row2.add_theme_constant_override("separation", 4)
+			v.add_child(row2)
+			var ocb := _btn(row2, "OC %d%% ▸" % int(float(srv.get("oc", 0.0)) * 100.0), false, "gear")
+			ocb.pressed.connect(_on_oc_cycle.bind(int(srv.id)))
+			var un := _btn(row2, "Снять")
+			un.pressed.connect(_on_uninstall.bind(int(srv.id)))
+			var sellb := _btn(row2, "Продать +%s" % fmt_money(int(int(c.get("cost", 600)) * 0.5)), false, "coin")
+			sellb.pressed.connect(_sell_server_by_id.bind(int(srv.id)))
+	if storage.is_empty():
+		_lbl(panel_box, "Склад пуст: купи готовую сборку или собери свою во вкладке «Серверы», сервер появится в пикере слотов.", 12.5, Color(0.62, 0.68, 0.73), true)
 
 func _on_oc_cycle(sid: int) -> void:
 	var srv := _find_server(sid)
@@ -1278,135 +1421,288 @@ func _on_oc_cycle(sid: int) -> void:
 	log_line("%s: разгон %d%%" % [srv.name, int(nxt * 100.0)])
 	_after_action()
 
+func _seg_group(parent: Node, items: Array, kind: String, sel: String, min_h: float) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	parent.add_child(row)
+	var grp := ButtonGroup.new()
+	var out: Dictionary = {}
+	for it in items:
+		var txt := str(it[1])
+		if str(it[2]) != "":
+			txt += "\n" + str(it[2])
+		var b := _btn(row, txt)
+		b.custom_minimum_size = Vector2(0, min_h)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.toggle_mode = true
+		b.button_group = grp
+		b.add_theme_font_size_override("font_size", 12)
+		b.disabled = bool(it[3])
+		b.set_meta("locked", bool(it[3]))
+		if str(it[4]) != "":
+			b.tooltip_text = str(it[4])
+		b.set_pressed_no_signal(str(it[0]) == sel)
+		b.pressed.connect(_on_seg_pick.bind(kind, str(it[0])))
+		out[str(it[0])] = b
+	return out
+
+func _on_seg_pick(kind: String, key: String) -> void:
+	match kind:
+		"type":
+			sel_type = key
+		"size":
+			sel_size = key
+		"data":
+			sel_data = key
+		"arch":
+			sel_arch = key
+		"lr":
+			sel_lr = key
+		"batch":
+			sel_batch = key
+	_update_lab_estimate()
+
+func _quality_bar(score: float) -> ProgressBar:
+	var meter := ProgressBar.new()
+	meter.min_value = 0.0
+	meter.max_value = 100.0
+	meter.value = score
+	meter.show_percentage = false
+	meter.custom_minimum_size = Vector2(0, 12)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.85, 0.35, 0.25).lerp(Color(0.5, 0.8, 0.35), clampf(score / 100.0, 0.0, 1.0))
+	fill.set_corner_radius_all(3)
+	var bgst := StyleBoxFlat.new()
+	bgst.bg_color = Color(0.08, 0.09, 0.1)
+	bgst.set_corner_radius_all(3)
+	meter.add_theme_stylebox_override("fill", fill)
+	meter.add_theme_stylebox_override("background", bgst)
+	return meter
+
+func _score_forecast() -> float:
+	var a := agg()
+	var data: Dictionary = DATASETS[sel_data]
+	var archd: Dictionary = ARCHS[sel_arch]
+	var q := float(data.q)
+	if sel_data == "synth" and research.has("synth_gen"):
+		q = minf(0.99, q * 1.03)
+	var score := q * 100.0 * (0.65 + 0.35 * (1.0 - exp(-float(sel_epochs) * 0.9)))
+	score *= 1.0 + minf(0.28, float(a.nvme_tb) / 8.0 * 0.04)
+	score *= float(LR_OPTS[sel_lr].q) * float(BATCH_OPTS[sel_batch].q)
+	score *= float(archd.quality)
+	if research.has("lora"):
+		score *= 1.06
+	if research.has("data_pipe"):
+		score *= 1.04
+	score *= 1.0 + 0.01 * float(_role_levels("ml")) + 0.015 * float(_role_levels("data"))
+	return clampf(score, 5.0, 99.0)
+
+func _preview_pts(fc: float) -> Array:
+	var pts: Array = []
+	var steps := 20
+	var denom := maxf(0.001, 1.0 - exp(-2.9))
+	for i in range(steps + 1):
+		var p := float(i) / float(steps)
+		var loss := 2.9 * exp(-3.1 * p) + 0.06
+		var acc := fc * (1.0 - exp(-2.9 * p)) / denom
+		pts.append(Vector3(p, clampf(loss / 3.2, 0.0, 1.0), clampf(acc / 100.0, 0.0, 1.0)))
+	return pts
+
 func _panel_lab(a: Dictionary) -> void:
-	_lbl(panel_box, "Собери и обучи модель на своём кластере. Больше эпох — умнее, но дольше.", 12.5, Color(0.65, 0.7, 0.75), true)
-	_lbl(panel_box, "Задача:", 13, COL_AMBER)
-	var type_ob := OptionButton.new()
-	var type_keys: Array = []
+	seg_groups.clear()
+	check_labels.clear()
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 12)
+	panel_box.add_child(cols)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 6)
+	cols.add_child(left)
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(252, 0)
+	right.add_theme_constant_override("separation", 6)
+	cols.add_child(right)
+	_lbl(left, "Задача:", 13, COL_AMBER)
+	var t_items: Array = []
 	for k in MODEL_TYPES:
-		type_ob.add_item(MODEL_TYPES[k].name)
-		type_keys.append(k)
-		if k == sel_type:
-			type_ob.selected = type_keys.size() - 1
-	type_ob.item_selected.connect(func(idx: int) -> void: sel_type = type_keys[idx]; _update_lab_estimate())
-	panel_box.add_child(type_ob)
-	_lbl(panel_box, "Размер модели:", 13, COL_AMBER)
-	var size_ob := OptionButton.new()
-	var size_keys: Array = []
+		t_items.append([k, {"chat": "Чат-бот", "code": "Код", "image": "Картинки", "voice": "Голос", "analyst": "Аналитик"}.get(k, MODEL_TYPES[k].name), "", false, str(MODEL_TYPES[k].name)])
+	seg_groups["type"] = _seg_group(left, t_items, "type", sel_type, 36.0)
+	_lbl(left, "Размер:", 13, COL_AMBER)
+	var s_items: Array = []
 	for k in SIZES:
-		var locked: bool = SIZES[k].has("req") and not research.has(SIZES[k].req)
-		size_ob.add_item(("%s (закрыто)" % SIZES[k].label) if locked else SIZES[k].label)
-		size_keys.append(k)
-		if k == sel_size:
-			size_ob.selected = size_keys.size() - 1
-	size_ob.item_selected.connect(func(idx: int) -> void: sel_size = size_keys[idx]; _update_lab_estimate())
-	panel_box.add_child(size_ob)
-	_lbl(panel_box, "Датасет:", 13, COL_AMBER)
-	var data_ob := OptionButton.new()
-	var data_keys: Array = []
+		var slocked: bool = SIZES[k].has("req") and not research.has(str(SIZES[k].req))
+		var stooltip := ""
+		if slocked:
+			stooltip = "Нужно исследование: " + str(RESEARCH[str(SIZES[k].req)].name)
+		s_items.append([k, SIZES[k].label, "RAM %d ГБ" % int(RAM_REQ.get(k, 0)), slocked, stooltip])
+	seg_groups["size"] = _seg_group(left, s_items, "size", sel_size, 46.0)
+	_lbl(left, "Датасет:", 13, COL_AMBER)
+	var d_items: Array = []
+	var d_short := {"web": "Веб-скрейп", "wiki": "Курируемый", "synth": "Синтетика"}
 	for k in DATASETS:
-		data_ob.add_item("%s — качество %d%%" % [DATASETS[k].name, int(DATASETS[k].q * 100.0)])
-		data_keys.append(k)
-		if k == sel_data:
-			data_ob.selected = data_keys.size() - 1
-	data_ob.item_selected.connect(func(idx: int) -> void: sel_data = data_keys[idx]; _update_lab_estimate())
-	panel_box.add_child(data_ob)
-	_lbl(panel_box, "Архитектура:", 13, COL_AMBER)
-	var arch_ob := OptionButton.new()
-	var arch_keys: Array = []
+		var dcost := int(DATASETS[k].cost)
+		if k == "synth" and research.has("synth_gen"):
+			dcost -= int(dcost * 0.3)
+		d_items.append([k, d_short.get(k, DATASETS[k].name), "качество %d%% · %s" % [int(DATASETS[k].q * 100.0), fmt_money(dcost)], false, str(DATASETS[k].name)])
+	seg_groups["data"] = _seg_group(left, d_items, "data", sel_data, 46.0)
+	_lbl(left, "Архитектура:", 13, COL_AMBER)
+	var a_short := {"rnn": "Gen1 MLP", "transformer": "Gen2 Transf.", "moe": "Gen3 MoE", "diffusion": "Gen4 Diff.", "agi": "Gen5 AGI"}
+	var a_items: Array = []
 	for k in ARCHS:
 		var alocked: bool = str(ARCHS[k].get("req", "")) != "" and not research.has(str(ARCHS[k].req))
-		arch_ob.add_item(("%s (нужно исследование)" % ARCHS[k].name) if alocked else ARCHS[k].name)
-		arch_ob.set_item_disabled(arch_keys.size(), alocked)
-		arch_keys.append(k)
-		if k == sel_arch:
-			arch_ob.selected = arch_keys.size() - 1
-	arch_ob.item_selected.connect(func(idx: int) -> void: sel_arch = arch_keys[idx]; _update_lab_estimate())
-	panel_box.add_child(arch_ob)
-	_lbl(panel_box, "Скорость обучения (LR):", 13, COL_AMBER)
-	var lr_ob := OptionButton.new()
-	var lr_keys: Array = []
+		var atooltip := ""
+		if alocked:
+			atooltip = "Нужно исследование: " + str(RESEARCH[str(ARCHS[k].req)].name)
+		a_items.append([k, a_short.get(k, ARCHS[k].name), "×%.2f · ×%.1f" % [float(ARCHS[k].quality), float(ARCHS[k].work)], alocked, atooltip])
+	seg_groups["arch"] = _seg_group(left, a_items, "arch", sel_arch, 46.0)
+	arch_detail_lbl = _lbl(left, "", 12, COL_TEAL, true)
+	arch_detail_lbl.custom_minimum_size.x = 460
+	_lbl(left, "LR и батч:", 13, COL_AMBER)
+	var lr_short := {"low": "Низкий ×0.55", "std": "Стандарт ×1.0", "high": "Высокий ×1.65"}
+	var lr_items: Array = []
 	for k in LR_OPTS:
-		lr_ob.add_item(LR_OPTS[k].name)
-		lr_keys.append(k)
-		if k == sel_lr:
-			lr_ob.selected = lr_keys.size() - 1
-	lr_ob.item_selected.connect(func(idx: int) -> void: sel_lr = lr_keys[idx]; _update_lab_estimate())
-	panel_box.add_child(lr_ob)
-	_lbl(panel_box, "Размер батча:", 13, COL_AMBER)
-	var bt_ob := OptionButton.new()
-	var bt_keys: Array = []
+		lr_items.append([k, lr_short.get(k, LR_OPTS[k].name), "", false, str(LR_OPTS[k].name)])
+	seg_groups["lr"] = _seg_group(left, lr_items, "lr", sel_lr, 34.0)
+	var b_short := {"small": "Малый ×0.8", "std": "Стандарт", "large": "Большой ×1.25"}
+	var b_items: Array = []
 	for k in BATCH_OPTS:
-		bt_ob.add_item(BATCH_OPTS[k].name)
-		bt_keys.append(k)
-		if k == sel_batch:
-			bt_ob.selected = bt_keys.size() - 1
-	bt_ob.item_selected.connect(func(idx: int) -> void: sel_batch = bt_keys[idx]; _update_lab_estimate())
-	panel_box.add_child(bt_ob)
+		b_items.append([k, b_short.get(k, BATCH_OPTS[k].name), "", false, str(BATCH_OPTS[k].name)])
+	seg_groups["batch"] = _seg_group(left, b_items, "batch", sel_batch, 34.0)
+	hyper_detail_lbl = _lbl(left, "", 12, COL_TEAL, true)
+	hyper_detail_lbl.custom_minimum_size.x = 460
 	var er := HBoxContainer.new()
-	panel_box.add_child(er)
+	left.add_child(er)
 	_lbl(er, "Эпохи:", 13, COL_AMBER)
 	epoch_val_lbl = _lbl(er, str(sel_epochs), 13, Color(1.0, 0.82, 0.53))
-	var slider := HSlider.new()
-	slider.min_value = 1
-	slider.max_value = 8
-	slider.step = 1
-	slider.value = sel_epochs
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.value_changed.connect(func(v: float) -> void:
+	epoch_slider = HSlider.new()
+	epoch_slider.min_value = 1
+	epoch_slider.max_value = 8
+	epoch_slider.step = 1
+	epoch_slider.value = sel_epochs
+	epoch_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	epoch_slider.value_changed.connect(func(v: float) -> void:
 		sel_epochs = int(v)
 		if epoch_val_lbl:
 			epoch_val_lbl.text = str(sel_epochs)
 		_update_lab_estimate())
-	panel_box.add_child(slider)
+	er.add_child(epoch_slider)
+	_lbl(right, "ПРОГНОЗ КАЧЕСТВА", 12, Color(0.55, 0.6, 0.66))
+	forecast_lbl = _lbl(right, "≈—", 22, COL_AMBER)
+	forecast_bar = _quality_bar(50.0)
+	right.add_child(forecast_bar)
 	chart = Chart.new()
-	chart.custom_minimum_size = Vector2(0, 120)
-	panel_box.add_child(chart)
-	lab_est_lbl = _lbl(panel_box, "", 13, COL_TEAL, true)
-	var v := _card("Запуск", "", "")
-	var b := _btn(v, "Обучить модель", true, "play")
-	b.name = "start_btn"
-	b.pressed.connect(_on_start_train)
+	chart.custom_minimum_size = Vector2(0, 140)
+	right.add_child(chart)
+	_lbl(right, "ПРОВЕРКИ", 12, Color(0.55, 0.6, 0.66))
+	for ck in ["money", "gpu", "ram", "arch"]:
+		check_labels[ck] = _lbl(right, "", 12.5, COL_TEAL, true)
+		(check_labels[ck] as Label).custom_minimum_size.x = 240
 	_update_lab_estimate()
 	_sync_chart()
 
+func _on_models_filter(key: String) -> void:
+	models_filter = key
+	if sel_tab == "models":
+		_rebuild_panel()
+
+func _model_status_color(m: Dictionary) -> Color:
+	if not training.is_empty() and bool(training.get("finetune", false)) and int(training.get("model_id", -999)) == int(m.id):
+		return COL_TEAL
+	if m.status == "deployed":
+		return COL_GREEN
+	return COL_AMBER
+
 func _panel_models() -> void:
-	if models.is_empty():
-		_lbl(panel_box, "Моделей пока нет.\nОбучи первую во вкладке «Обучение»: Nano, курируемый датасет, 2–3 эпохи.", 14, Color(0.65, 0.7, 0.75), true)
-		return
+	var n_dep := 0
+	var n_ready := 0
+	var income_sum := 0.0
 	for m in models:
-		var st := "качество %.1f%%" % float(m.score)
 		if m.status == "deployed":
-			st += "  ·  $%.1f/сек  ·  пользователей: %d  ·  заработано %s" % [model_income(m), int(m.users), fmt_money(int(m.earned))]
-		var model_icon: String = {"chat": "chat", "code": "code", "image": "image", "voice": "voice", "analyst": "chart"}.get(str(m.type), "box")
-		var v := _card("%s — %s" % [m.name, MODEL_TYPES[m.type].name], "%s · %s · эпох: %d · %s" % [SIZES[m.size].label, ARCHS.get(str(m.get("arch", "transformer")), ARCHS["transformer"]).name, int(m.epochs), "В ПРОДАКШНЕ" if m.status == "deployed" else "ГОТОВА"], st, model_icon)
-		var meter := ProgressBar.new()
-		meter.min_value = 0.0
-		meter.max_value = 100.0
-		meter.value = float(m.score)
-		meter.show_percentage = false
-		meter.custom_minimum_size = Vector2(0, 12)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = Color(0.85, 0.35, 0.25).lerp(Color(0.5, 0.8, 0.35), clampf(float(m.score) / 100.0, 0.0, 1.0))
-		fill.set_corner_radius_all(3)
-		var bgst := StyleBoxFlat.new()
-		bgst.bg_color = Color(0.08, 0.09, 0.1)
-		bgst.set_corner_radius_all(3)
-		meter.add_theme_stylebox_override("fill", fill)
-		meter.add_theme_stylebox_override("background", bgst)
-		v.add_child(meter)
-		var row := HBoxContainer.new()
-		v.add_child(row)
-		if m.status == "ready":
-			var b := _btn(row, "Деплой", true, "rocket")
-			b.pressed.connect(_on_deploy.bind(int(m.id)))
-		var ft_cost := int(float(SIZES[m.size].build) * 0.25) + 400
-		var ftb := _btn(row, "Дообучить · %s" % fmt_money(ft_cost), false, "wrench")
-		ftb.pressed.connect(_on_finetune.bind(int(m.id)))
-		var sell := _btn(row, "Продать за %s" % fmt_money(sell_price(m)), false, "coin")
-		sell.pressed.connect(_on_sell.bind(int(m.id)))
-		var del := _btn(row, "Удалить")
-		del.pressed.connect(_on_delete_model.bind(int(m.id)))
+			n_dep += 1
+			income_sum += model_income(m)
+		elif m.status == "ready":
+			n_ready += 1
+	if models_summary_lbl:
+		models_summary_lbl.text = "Моделей: %d · в проде: %d · готово: %d · доход $%.1f/сек" % [models.size(), n_dep, n_ready, income_sum]
+	for fk in models_filter_btns:
+		var fbtn: Button = models_filter_btns[fk]
+		if is_instance_valid(fbtn):
+			fbtn.set_pressed_no_signal(fk == models_filter)
+	if models.is_empty():
+		_lbl(panel_box, "Моделей пока нет. Обучи первую во вкладке «Обучение»: Nano, курируемый датасет, 2–3 эпохи.", 14, Color(0.65, 0.7, 0.75), true)
+		var go := _btn(panel_box, "В обучение", true, "brain")
+		go.pressed.connect(_on_tab.bind("lab"))
+		return
+	var shown := 0
+	for m in models:
+		if models_filter == "ready" and m.status != "ready":
+			continue
+		if models_filter == "deployed" and m.status != "deployed":
+			continue
+		shown += 1
+		_model_row(m)
+	if shown == 0:
+		_lbl(panel_box, "По этому фильтру пусто.", 13, Color(0.62, 0.68, 0.73), true)
+
+func _model_row(m: Dictionary) -> void:
+	var st_col := _model_status_color(m)
+	var p := PanelContainer.new()
+	var sty := _style(Color(0.15, 0.17, 0.19), st_col)
+	sty.set_border_width_all(2)
+	p.add_theme_stylebox_override("panel", sty)
+	panel_box.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	p.add_child(row)
+	var model_icon: String = {"chat": "chat", "code": "code", "image": "image", "voice": "voice", "analyst": "chart"}.get(str(m.type), "box")
+	var tr := TextureRect.new()
+	var itex := _icon(model_icon)
+	if itex:
+		tr.texture = itex
+		tr.custom_minimum_size = Vector2(42, 42)
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tr)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 2)
+	row.add_child(mid)
+	var finetuning_me: bool = st_col == COL_TEAL
+	var status_txt := "Дообучение..." if finetuning_me else ("В ПРОДЕ" if m.status == "deployed" else "ГОТОВА")
+	_lbl(mid, "%s — %s" % [m.name, MODEL_TYPES[m.type].name], 14, Color(0.95, 0.92, 0.85))
+	_lbl(mid, "%s · %s · эпох: %d · %s" % [SIZES[m.size].label, ARCHS.get(str(m.get("arch", "transformer")), ARCHS["transformer"]).name, int(m.epochs), status_txt], 12, Color(0.62, 0.68, 0.73))
+	if m.status == "deployed":
+		_lbl(mid, "$%.1f/сек · пользователей: %d · заработано %s" % [model_income(m), int(m.users), fmt_money(int(m.earned))], 12, COL_GREEN)
+	var meter := _quality_bar(float(m.score))
+	meter.custom_minimum_size = Vector2(0, 10)
+	mid.add_child(meter)
+	var sc := _lbl(row, "%.1f%%" % float(m.score), 16, COL_GREEN if float(m.score) >= 75.0 else (COL_AMBER if float(m.score) >= 55.0 else COL_RED))
+	sc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var acts := VBoxContainer.new()
+	acts.add_theme_constant_override("separation", 4)
+	row.add_child(acts)
+	if m.status == "ready" and not finetuning_me:
+		var dep := _btn(acts, "Деплой", true, "rocket")
+		dep.custom_minimum_size = Vector2(118, 34)
+		dep.pressed.connect(_on_deploy.bind(int(m.id)))
+	elif m.status == "deployed" and not finetuning_me:
+		var badge := _lbl(acts, "● В ПРОДЕ", 13, COL_GREEN)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 4)
+	acts.add_child(arow)
+	var ft_cost := int(float(SIZES[m.size].build) * 0.25) + 400
+	var ftb := _btn(arow, "Дообучить %s" % fmt_money(ft_cost), false, "wrench")
+	ftb.disabled = finetuning_me or not training.is_empty() or money < ft_cost
+	ftb.pressed.connect(_on_finetune.bind(int(m.id)))
+	var sell := _btn(arow, "Продать %s" % fmt_money(sell_price(m)), false, "coin")
+	sell.disabled = finetuning_me
+	sell.pressed.connect(_on_sell.bind(int(m.id)))
+	var is_pending := pending_delete_id == int(m.id)
+	var del := _btn(arow, "Точно?" if is_pending else "", is_pending, "trash")
+	del.custom_minimum_size = Vector2(38, 34)
+	del.tooltip_text = "Удалить модель"
+	del.pressed.connect(_on_delete_model.bind(int(m.id)))
 
 func _research_depth(key: String) -> int:
 	var d := 0
@@ -1515,8 +1811,6 @@ func _panel_orders() -> void:
 		b.pressed.connect(_on_claim.bind(int(c.id)))
 
 func _update_lab_estimate() -> void:
-	if lab_est_lbl == null:
-		return
 	var a := agg()
 	var size: Dictionary = SIZES[sel_size]
 	var data: Dictionary = DATASETS[sel_data]
@@ -1530,21 +1824,55 @@ func _update_lab_estimate() -> void:
 	var sec_str := "нет GPU!" if secs < 0.0 else "~%d сек" % int(ceil(secs))
 	var ram_req := int(RAM_REQ.get(sel_size, 0))
 	var ram_ok := float(a.ram) >= float(ram_req)
-	lab_est_lbl.text = "Стоимость: %s · время: %s · RAM: %d/%d ГБ %s · архитектура: %s" % [fmt_money(build_cost), sec_str, int(a.ram), ram_req, "OK" if ram_ok else "НЕ ХВАТАЕТ", archd.name]
-	var start_btn := panel_box.find_child("start_btn", true, false)
-	if start_btn:
-		var arch_locked: bool = str(archd.get("req", "")) != "" and not research.has(str(archd.req))
-		(start_btn as Button).disabled = not training.is_empty() or money < build_cost or float(a.tflops) <= 0.0 or not ram_ok or arch_locked
-		(start_btn as Button).text = "Обучение уже идёт…" if not training.is_empty() else "Обучить модель за %s" % fmt_money(build_cost)
+	var arch_locked: bool = str(archd.get("req", "")) != "" and not research.has(str(archd.req))
+	var training_busy := not training.is_empty()
+	var sel_map := {"type": sel_type, "size": sel_size, "data": sel_data, "arch": sel_arch, "lr": sel_lr, "batch": sel_batch}
+	for gname in seg_groups:
+		var gdict: Dictionary = seg_groups[gname]
+		for kk in gdict:
+			var btn: Button = gdict[kk]
+			if is_instance_valid(btn):
+				btn.set_pressed_no_signal(str(kk) == str(sel_map.get(gname, "")))
+				btn.disabled = bool(btn.get_meta("locked", false)) or training_busy
+	if epoch_slider and is_instance_valid(epoch_slider):
+		epoch_slider.editable = not training_busy
+	if arch_detail_lbl and is_instance_valid(arch_detail_lbl):
+		arch_detail_lbl.text = "%s: работа ×%.1f · качество ×%.2f · доход ×%.1f%s" % [archd.name, float(archd.work), float(archd.quality), float(archd.income), " · закрыто" if arch_locked else ""]
+	if hyper_detail_lbl and is_instance_valid(hyper_detail_lbl):
+		hyper_detail_lbl.text = "LR: %+d%% скорость, %+d%% качество · Батч: %+d%% скорость, %+d%% качество" % [int((float(LR_OPTS[sel_lr].speed) - 1.0) * 100.0), int((float(LR_OPTS[sel_lr].q) - 1.0) * 100.0), int((float(BATCH_OPTS[sel_batch].speed) - 1.0) * 100.0), int((float(BATCH_OPTS[sel_batch].q) - 1.0) * 100.0)]
+	var fc := _score_forecast()
+	if forecast_lbl and is_instance_valid(forecast_lbl):
+		forecast_lbl.text = "≈%.0f%%" % fc
+	if forecast_bar and is_instance_valid(forecast_bar):
+		forecast_bar.value = fc
+	var checks := {
+		"money": [money >= build_cost, ("✓ Хватает денег: " + fmt_money(build_cost)) if money >= build_cost else ("✗ Нужно " + fmt_money(build_cost))],
+		"gpu": [float(a.tflops) > 0.0, ("✓ Кластер: %d TFLOPS" % int(a.tflops)) if float(a.tflops) > 0.0 else "✗ Нет GPU-серверов в стойках"],
+		"ram": [ram_ok, ("✓ RAM хватает: %d/%d ГБ" % [int(a.ram), ram_req]) if ram_ok else ("✗ Не хватает RAM: нужно %d ГБ, есть %d" % [ram_req, int(a.ram)])],
+		"arch": [not arch_locked, "✓ Архитектура открыта" if not arch_locked else ("✗ Нужна наука: " + str(RESEARCH[str(archd.req)].name))],
+	}
+	for ck in check_labels:
+		var cl: Label = check_labels[ck]
+		if is_instance_valid(cl) and checks.has(ck):
+			cl.text = str(checks[ck][1])
+			cl.add_theme_color_override("font_color", COL_GREEN if bool(checks[ck][0]) else COL_RED)
+	if lab_est_lbl and is_instance_valid(lab_est_lbl):
+		lab_est_lbl.text = "Стоимость %s · время %s · RAM %d/%d ГБ %s" % [fmt_money(build_cost), sec_str, int(a.ram), ram_req, "OK" if ram_ok else "НЕ ХВАТАЕТ"]
+	if lab_start_btn and is_instance_valid(lab_start_btn):
+		lab_start_btn.disabled = training_busy or money < build_cost or float(a.tflops) <= 0.0 or not ram_ok or arch_locked
+		lab_start_btn.text = "Обучение уже идёт…" if training_busy else "Обучить модель за %s" % fmt_money(build_cost)
+	if chart and is_instance_valid(chart) and training.is_empty():
+		chart.ghost = true
+		chart.pts = _preview_pts(fc)
+		chart.queue_redraw()
 
 func _sync_chart() -> void:
 	if chart == null or training.is_empty():
 		return
-	var pts: Array = training.get("history", [])
-	chart.pts = pts
+	chart.ghost = false
+	chart.pts = training.get("history", [])
 	chart.queue_redraw()
 
-# ============ ЛОГИКА ============
 func agg() -> Dictionary:
 	var a := {"tflops": 0.0, "power_used": 0.0, "heat": 0.0, "cool": 6.0, "gpu": 0, "data_cores": 0.0, "ram": 0.0, "nvme_tb": 0.0, "net_bonus": 0.0, "tpu": false, "power_cap": float(power_cap)}
 	for srv in servers:
@@ -1765,6 +2093,8 @@ func _storage_list() -> Array:
 	return out
 
 func _can_install(srv: Dictionary, rack: int, slot: int) -> String:
+	if rack * 6 + slot >= slots:
+		return "слот закрыт — расширь зал во вкладке «Серверы»"
 	if not _server_at(rack, slot).is_empty():
 		return "слот занят"
 	if _installed_count() >= slots:
@@ -1799,6 +2129,7 @@ func _install_first_free(sid: int) -> void:
 		for slot in range(6):
 			if _can_install(srv, rack, slot) == "":
 				if _install_server(sid, rack, slot):
+					sel_rack = rack
 					_after_action()
 				return
 	log_line("Не удалось поставить %s: нет свободных слотов или мощности" % srv.name, "#ff6b57")
@@ -1959,6 +2290,9 @@ func _on_start_train() -> void:
 	var build_cost := int(size.build) + int(data.cost)
 	if sel_data == "synth" and research.has("synth_gen"):
 		build_cost -= int(int(data.cost) * 0.3)
+	var eff_q := float(data.q)
+	if sel_data == "synth" and research.has("synth_gen"):
+		eff_q = minf(0.99, eff_q * 1.03)
 	if money < build_cost:
 		log_line("Не хватает на сборку и датасет: %s" % fmt_money(build_cost), "#ff6b57")
 		return
@@ -1966,7 +2300,7 @@ func _on_start_train() -> void:
 	var work := float(size.work) * float(data.mult) * (0.55 + float(sel_epochs) * 0.35)
 	training = {
 		"id": uid_counter, "type": sel_type, "size": sel_size, "data": sel_data, "epochs": sel_epochs,
-		"name": _gen_name(sel_type), "work": work, "done": 0.0, "quality": float(data.q),
+		"name": _gen_name(sel_type), "work": work, "done": 0.0, "quality": eff_q,
 		"history": [], "elapsed": 0.0, "hist_acc": 0.0, "finetune": false, "arch": sel_arch, "qmult": float(LR_OPTS[sel_lr].q) * float(BATCH_OPTS[sel_batch].q), "lr_speed": float(LR_OPTS[sel_lr].speed) * float(BATCH_OPTS[sel_batch].speed),
 	}
 	uid_counter += 1
@@ -2074,6 +2408,13 @@ func _on_sell(id: int) -> void:
 	_after_action()
 
 func _on_delete_model(id: int) -> void:
+	if pending_delete_id != id:
+		pending_delete_id = id
+		pending_delete_until = game_time + 3.0
+		toast("Кликни ещё раз — удалить модель")
+		_rebuild_panel()
+		return
+	pending_delete_id = -1
 	models = models.filter(func(m: Dictionary) -> bool: return int(m.id) != id)
 	_after_action()
 
@@ -2390,6 +2731,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_drones(delta)
+	if pending_delete_id >= 0 and game_time > pending_delete_until:
+		pending_delete_id = -1
 	if toast_lbl and toast_lbl.visible:
 		var left := toast_until - game_time
 		if left <= 0.0:
@@ -2513,6 +2856,7 @@ func _open_kind(kind: String, idx := -1) -> void:
 			sel_tab = "racks"
 			if idx >= 0:
 				focus_rack = idx
+				sel_rack = idx
 		"shop":
 			sel_tab = "shop"
 		"lab":
@@ -2570,6 +2914,10 @@ func _take_shot(path: String) -> void:
 		_show_window()
 	elif path.contains("tablab"):
 		sel_tab = "lab"
+		_rebuild_panel()
+		_show_window()
+	elif path.contains("tabmodels"):
+		sel_tab = "models"
 		_rebuild_panel()
 		_show_window()
 	if path.contains("walk"):
