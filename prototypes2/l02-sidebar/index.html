@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CreateAI — L02 Sidebar App-Shell</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--bg:#14171c;--panel:#1e242e;--panel2:#232b36;--line:#2e3745;--text:#e6e9ee;--muted:#8b96a5;--amber:#e8a33d;--teal:#6fd3c0;--red:#e5534b;--radius:10px}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh;font-size:14px}
+  button{font-family:inherit;cursor:pointer}
+  /* SIDEBAR */
+  aside{width:230px;flex:0 0 230px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  .logo{padding:20px 18px 16px;border-bottom:1px solid var(--line)}
+  .logo b{font-size:18px;letter-spacing:.02em}
+  .logo b span{color:var(--amber)}
+  .logo small{display:block;color:var(--muted);margin-top:3px;font-size:11px}
+  nav{padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+  nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:1px solid transparent;color:var(--muted);padding:10px 12px;border-radius:var(--radius);font-size:14px}
+  nav button .ic{width:20px;text-align:center;font-size:15px}
+  nav button:hover{color:var(--text);background:var(--panel2)}
+  nav button.active{background:#2a3342;color:var(--text);border-color:var(--line);box-shadow:inset 3px 0 0 var(--amber)}
+  nav button.active .ic{color:var(--amber)}
+  .side-foot{margin-top:auto;border-top:1px solid var(--line);padding:14px 18px}
+  .side-foot h4{font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:9px;letter-spacing:.06em}
+  .res{display:flex;justify-content:space-between;padding:3.5px 0;font-size:12.5px}
+  .res span:first-child{color:var(--muted)}
+  .res b{font-weight:600}
+  .res .pos{color:var(--teal)}
+  .train-note{margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:9px 10px;font-size:12px;color:var(--muted);line-height:1.45}
+  .train-note b{color:var(--teal)}
+  /* MAIN */
+  main{flex:1;min-width:0;padding:22px 26px 28px}
+  .page{display:none}
+  .page.active{display:block}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+  .head h1{font-size:22px}
+  .head p{color:var(--muted);font-size:13px}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+  .cols2{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .panel h3{font-size:14px;margin-bottom:12px}
+  .panel h3 span{color:var(--muted);font-weight:400;font-size:12px}
+  /* RACK MAP */
+  .rack-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .tile{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:12px;text-align:left;color:var(--text)}
+  .tile:hover{border-color:#3d4a5e}
+  .tile.sel{border-color:var(--amber)}
+  .tile .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .tile .id{font-weight:700}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--teal)}
+  .tile.hot .dot{background:var(--red)}
+  .tile .occ{color:var(--muted);font-size:12px}
+  .bar{height:5px;background:#14171c;border-radius:99px;overflow:hidden;margin:7px 0}
+  .bar i{display:block;height:100%;background:var(--teal)}
+  .tile.hot .bar i{background:var(--red)}
+  .tile .temp{font-size:12px;color:var(--muted)}
+  .tile .temp b{color:var(--text)}
+  .tile.hot .temp b{color:var(--red)}
+  /* DETAIL */
+  .slot{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:9px 10px;margin-bottom:8px;flex-wrap:wrap}
+  .slot .s{flex:1;min-width:150px;font-size:12.5px}
+  .slot .s b{display:block;font-size:13px}
+  .slot .s span{color:var(--muted)}
+  .btn{background:#2a3342;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px}
+  .btn:hover{border-color:#46566c}
+  .btn.amber{background:var(--amber);color:#1a1206;border-color:var(--amber);font-weight:700}
+  .btn.teal{background:var(--teal);color:#06251f;border-color:var(--teal);font-weight:700}
+  .btn.sell{color:var(--teal)}
+  .empty-slot{opacity:.55}
+  /* SERVERS */
+  .preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .preset{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .preset .ic{font-size:22px}
+  .preset h4{margin:8px 0 4px;font-size:15px}
+  .preset p{color:var(--muted);font-size:12.5px;line-height:1.5;min-height:36px}
+  .preset .row{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+  .preset .price{color:var(--amber);font-weight:700}
+  label.f{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+  select{width:100%;background:#14171c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-family:inherit;font-size:13px}
+  .total{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}
+  .total b{color:var(--amber);font-size:16px}
+  .full{width:100%;margin-top:12px;padding:11px}
+  /* TRAINING */
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{background:#14171c;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+  .seg button.active{background:var(--amber);color:#1a1206;border-color:var(--amber);font-weight:700}
+  .seg label{flex:1 1 auto}
+  .forecast{display:flex;gap:12px;margin-top:16px}
+  .forecast .box{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:12px;text-align:center}
+  .forecast .box small{color:var(--muted);display:block;font-size:11px;text-transform:uppercase}
+  .forecast .box b{font-size:20px;color:var(--teal)}
+  .forecast .box b.amber{color:var(--amber)}
+  canvas{width:100%;height:220px;display:block;background:#14171c;border:1px solid var(--line);border-radius:var(--radius)}
+  .train-btn{width:100%;margin-top:14px;padding:13px;font-size:14px}
+  /* STUBS */
+  .rowitem{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:9px}
+  .rowitem small{color:var(--muted);display:block;margin-top:2px}
+  .badge{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--muted);white-space:nowrap}
+  .badge.ok{color:var(--teal);border-color:var(--teal)}
+  .badge.warn{color:var(--amber);border-color:var(--amber)}
+  .note{color:var(--muted);font-size:12.5px;line-height:1.55}
+  @media(max-width:900px){.cols,.cols2{grid-template-columns:1fr}aside{width:190px;flex-basis:190px}}
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="logo"><b>Create<span>AI</span></b><small>дата-центр · панель управления</small></div>
+
+  <nav id="nav">
+    <button data-page="servers"><span class="ic">▣</span>Серверы</button>
+    <button data-page="racks" class="active"><span class="ic">▦</span>Стойки</button>
+    <button data-page="training"><span class="ic">✎</span>Обучение</button>
+    <button data-page="models"><span class="ic">◐</span>Модели</button>
+    <button data-page="science"><span class="ic">⚗</span>Наука</button>
+    <button data-page="orders"><span class="ic">☰</span>Заказы</button>
+  </nav>
+
+  <div class="side-foot">
+    <h4>Ресурсы</h4>
+    <div class="res"><span>Баланс</span><b>$10 431 325</b></div>
+    <div class="res"><span>Вычисление</span><b>101175 TFLOPS</b></div>
+    <div class="res"><span>Энергия</span><b>353.4/374 кВт</b></div>
+    <div class="res"><span>Температура</span><b>22°C</b></div>
+    <div class="res"><span>Доход</span><b class="pos">+$1554.7/сек</b></div>
+    <div class="res"><span>Очки науки</span><b>5 RP</b></div>
+    <div class="train-note">Обучение: <b>≈99%</b> · архитектура Gen5<br>Скоро: очередь моделей</div>
+  </div>
+</aside>
+
+<main>
+
+  <!-- СТОЙКИ (главная) -->
+  <section class="page active" id="page-racks">
+    <div class="head"><div><h1>Стойки</h1><p>Карта зала R-1..R-18 слева сверху · деталь стойки справа</p></div><span class="badge warn">R-3: 84°C — перегрев</span></div>
+    <div class="cols">
+      <div class="panel">
+        <h3>Карта стоек <span>· клик меняет деталь</span></h3>
+        <div class="rack-grid" id="rackGrid"></div>
+      </div>
+      <div class="panel">
+        <h3 id="detailTitle">Стойка R-5 <span id="detailSub">· 6/6 слотов занято</span></h3>
+        <div id="slots"></div>
+        <p class="note" style="margin-top:10px">Слот TPU×4 · 128C · 8192GB · температура и OC по каждому узлу. Продажа одного слота: <b style="color:var(--teal)">+$46 500</b>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- СЕРВЕРЫ -->
+  <section class="page" id="page-servers">
+    <div class="head"><div><h1>Серверы</h1><p>Пресеты сеткой слева · конструктор справа колонкой</p></div></div>
+    <div class="cols">
+      <div class="panel">
+        <h3>Пресеты <span>· готовые конфигурации</span></h3>
+        <div class="preset-grid" id="presets"></div>
+      </div>
+      <div class="panel">
+        <h3>Конструктор <span>· свой узел</span></h3>
+        <label class="f">GPU</label>
+        <select id="cGpu">
+          <option value="3200" selected>RTX 4090 ×4 — $3 200</option>
+          <option value="5800">H100 ×8 — $5 800</option>
+          <option value="9100">TPU ×4 — $9 100</option>
+        </select>
+        <label class="f">CPU</label>
+        <select id="cCpu">
+          <option value="1200" selected>EPYC 64 ядра — $1 200</option>
+          <option value="2100">EPYC 128 ядер — $2 100</option>
+          <option value="700">Ryzen 32 ядра — $700</option>
+        </select>
+        <label class="f">RAM</label>
+        <select id="cRam">
+          <option value="2000" selected>512 GB ECC — $2 000</option>
+          <option value="3400">1 TB ECC — $3 400</option>
+          <option value="900">256 GB ECC — $900</option>
+        </select>
+        <div class="total"><span>Итого</span><b id="cTotal">$6 400</b></div>
+        <button class="btn amber full" id="buildBtn">Собрать за $6 400</button>
+        <p class="note" id="buildMsg" style="margin-top:10px">Цена пересчитывается при смене компонентов.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ОБУЧЕНИЕ -->
+  <section class="page" id="page-training">
+    <div class="head"><div><h1>Обучение</h1><p>Форма слева · график и прогноз справа</p></div></div>
+    <div class="cols2">
+      <div class="panel">
+        <h3>Параметры запуска</h3>
+        <label class="f">Размер модели</label>
+        <select id="tSize">
+          <option>1.3B параметров</option>
+          <option selected>7B параметров</option>
+          <option>13B параметров</option>
+          <option>70B параметров</option>
+        </select>
+        <label class="f">Датасет</label>
+        <select id="tData">
+          <option selected>Web-корпус · 2.1 TB</option>
+          <option>Код · GitHub 180 GB</option>
+          <option>Наука · arXiv 450 GB</option>
+          <option>Смешанный · 3.4 TB</option>
+        </select>
+        <label class="f">Архитектура</label>
+        <div class="seg" id="genSeg">
+          <button data-gen="Gen1">Gen1</button>
+          <button data-gen="Gen2">Gen2</button>
+          <button data-gen="Gen3">Gen3</button>
+          <button data-gen="Gen4">Gen4</button>
+          <button data-gen="Gen5" class="active">Gen5</button>
+        </div>
+        <div class="forecast">
+          <div class="box"><small>Прогноз качества</small><b id="fQual">≈99%</b></div>
+          <div class="box"><small>Эпох</small><b class="amber" id="fEpoch">3</b></div>
+          <div class="box"><small>Время</small><b id="fTime">~6 ч</b></div>
+        </div>
+        <button class="btn amber train-btn" id="trainBtn">Обучить модель за $92 940</button>
+        <p class="note" id="trainMsg" style="margin-top:10px">Списывается с баланса при запуске. Доход: +$1554.7/сек.</p>
+      </div>
+      <div class="panel">
+        <h3>Кривая обучения <span>· loss / эпоха, прогноз ≈99%</span></h3>
+        <canvas id="chart" width="900" height="440"></canvas>
+        <p class="note" style="margin-top:10px">Выберите архитектуру Gen1–Gen5: сегменты слева меняют прогноз и форму кривой справа.</p>
+        <div class="forecast">
+          <div class="box"><small>Текущий loss</small><b id="cLoss">0.42</b></div>
+          <div class="box"><small>Точность</small><b class="amber" id="cAcc">≈99%</b></div>
+          <div class="box"><small>Скорость</small><b>101175 TFLOPS</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- МОДЕЛИ -->
+  <section class="page" id="page-models">
+    <div class="head"><div><h1>Модели</h1><p>Обученные модели</p></div></div>
+    <div class="panel"><h3>Реестр моделей</h3><div id="modelList"></div><p class="note">Заглушка раздела: список моделей, статус и метрики.</p></div>
+  </section>
+
+  <!-- НАУКА -->
+  <section class="page" id="page-science">
+    <div class="head"><div><h1>Наука</h1><p>Исследовательские задачи · 5 RP</p></div></div>
+    <div class="panel"><h3>Задачи</h3><div id="scienceList"></div><p class="note">Заглушка раздела: задачи науки и очки RP.</p></div>
+  </section>
+
+  <!-- ЗАКАЗЫ -->
+  <section class="page" id="page-orders">
+    <div class="head"><div><h1>Заказы</h1><p>Коммерческие заказы на вычисления</p></div></div>
+    <div class="panel"><h3>Активные заказы</h3><div id="orderList"></div><p class="note">Заглушка раздела: заказы клиентов и выплаты.</p></div>
+  </section>
+
+</main>
+
+<script>
+  // --- Навигация разделов ---
+  var navBtns = document.querySelectorAll('#nav button');
+  navBtns.forEach(function(b){
+    b.addEventListener('click', function(){
+      navBtns.forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      document.querySelectorAll('.page').forEach(function(p){ p.classList.remove('active'); });
+      document.getElementById('page-' + b.dataset.page).classList.add('active');
+    });
+  });
+
+  // --- Стойки R-1..R-18 ---
+  var temps = [31,28,84,36,25,29,33,27,41,35,30,26,38,32,29,44,34,37];
+  var occ   = [4,6,6,3,6,5,2,6,4,5,3,6,4,2,5,3,6,4];
+  var rackGrid = document.getElementById('rackGrid');
+  var selected = 5; // R-5 по умолчанию
+
+  function slotTemp(i, rack){
+    if (rack === 3) return 78 + (i % 3) * 3;
+    if (rack === 5) return 25;
+    return 23 + ((rack * 3 + i * 2) % 12);
+  }
+  function renderSlots(n){
+    var box = document.getElementById('slots');
+    document.getElementById('detailTitle').firstChild.textContent = 'Стойка R-' + n + ' ';
+    document.getElementById('detailSub').textContent = '· ' + occ[n-1] + '/6 слотов занято';
+    var html = '';
+    for (var i = 1; i <= 6; i++){
+      if (i <= occ[n-1]){
+        var t = slotTemp(i, n);
+        var col = t >= 60 ? 'color:var(--red)' : '';
+        html += '<div class="slot"><div class="s"><b>Слот ' + i + ' · TPU×4</b><span>128C · 8192GB · <span style="' + col + '">' + t + '°C</span> · OC 0%</span></div>'
+          + '<button class="btn oc">OC▸</button><button class="btn rm">Снять</button><button class="btn sell">Продать +$46 500</button></div>';
+      } else {
+        html += '<div class="slot empty-slot"><div class="s"><b>Слот ' + i + ' · пуст</b><span>—</span></div><button class="btn add">+ Установить</button></div>';
+      }
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('.oc').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var s = btn.closest('.slot').querySelector('.s span');
+        s.innerHTML = s.innerHTML.replace('OC 0%', 'OC 15%');
+        btn.textContent = 'OC 15%'; btn.disabled = true;
+      });
+    });
+    box.querySelectorAll('.rm').forEach(function(btn){
+      btn.addEventListener('click', function(){ btn.closest('.slot').classList.add('empty-slot'); btn.closest('.slot').querySelector('.s').innerHTML = '<b>Слот освобождён</b><span>—</span>'; btn.remove(); });
+    });
+    box.querySelectorAll('.sell').forEach(function(btn){
+      btn.addEventListener('click', function(){ btn.textContent = 'Продано +$46 500'; btn.disabled = true; });
+    });
+  }
+  for (var n = 1; n <= 18; n++){
+    (function(n){
+      var t = document.createElement('button');
+      t.className = 'tile' + (temps[n-1] >= 60 ? ' hot' : '') + (n === selected ? ' sel' : '');
+      t.innerHTML = '<div class="top"><span class="id">R-' + n + '</span><span class="dot"></span></div>'
+        + '<div class="occ">занято ' + occ[n-1] + '/6</div>'
+        + '<div class="bar"><i style="width:' + Math.round(occ[n-1] / 6 * 100) + '%"></i></div>'
+        + '<div class="temp">температура <b>' + temps[n-1] + '°C</b></div>';
+      t.addEventListener('click', function(){
+        selected = n;
+        rackGrid.querySelectorAll('.tile').forEach(function(x){ x.classList.remove('sel'); });
+        t.classList.add('sel');
+        renderSlots(n);
+      });
+      rackGrid.appendChild(t);
+    })(n);
+  }
+  renderSlots(5);
+
+  // --- Пресеты серверов ---
+  var presets = [
+    {ic:'▣', name:'RTX 4090 ×4', desc:'4× RTX 4090 · 96 GB VRAM · инференс и обучение', price:'$4 500'},
+    {ic:'▣', name:'H100 ×8', desc:'8× H100 SXM · 640 GB HBM3 · тяжёлое обучение', price:'$26 000'},
+    {ic:'▣', name:'TPU Pod', desc:'TPU Pod · 128C · 8192GB · максимальная производительность', price:'$95 000'},
+    {ic:'▣', name:'Data-узел', desc:'CPU + NVMe · хранение и предобработка датасетов', price:'$1 900'}
+  ];
+  document.getElementById('presets').innerHTML = presets.map(function(p){
+    return '<div class="preset"><div class="ic">' + p.ic + '</div><h4>' + p.name + '</h4><p>' + p.desc + '</p>'
+      + '<div class="row"><span class="price">' + p.price + '</span><button class="btn buy">Купить</button></div></div>';
+  }).join('');
+  document.querySelectorAll('#presets .buy').forEach(function(btn){
+    btn.addEventListener('click', function(){ btn.textContent = '✓ В очереди'; btn.disabled = true; });
+  });
+
+  // --- Конструктор ---
+  function fmt(v){ return '$' + v.toLocaleString('ru-RU'); }
+  function calcBuild(){
+    var sum = +document.getElementById('cGpu').value + +document.getElementById('cCpu').value + +document.getElementById('cRam').value;
+    document.getElementById('cTotal').textContent = fmt(sum);
+    document.getElementById('buildBtn').textContent = 'Собрать за ' + fmt(sum);
+    return sum;
+  }
+  ['cGpu','cCpu','cRam'].forEach(function(id){
+    document.getElementById(id).addEventListener('change', calcBuild);
+  });
+  calcBuild();
+  document.getElementById('buildBtn').addEventListener('click', function(){
+    document.getElementById('buildMsg').textContent = 'Узел за ' + fmt(calcBuild()) + ' поставлен в очередь сборки.';
+    this.textContent = '✓ В сборке';
+  });
+
+  // --- Обучение: сегменты Gen1-Gen5, прогноз, график ---
+  var genData = {
+    Gen1:{qual:'≈71%', epoch:'1', time:'~1 ч', loss:'1.80', price:'$18 240', curve:0.55},
+    Gen2:{qual:'≈83%', epoch:'2', time:'~2 ч', loss:'1.12', price:'$31 570', curve:0.62},
+    Gen3:{qual:'≈91%', epoch:'2', time:'~3 ч', loss:'0.78', price:'$48 910', curve:0.70},
+    Gen4:{qual:'≈96%', epoch:'3', time:'~4 ч', loss:'0.55', price:'$71 320', curve:0.80},
+    Gen5:{qual:'≈99%', epoch:'3', time:'~6 ч', loss:'0.42', price:'$92 940', curve:0.92}
+  };
+  var currentGen = 'Gen5';
+  function drawChart(gen){
+    var c = document.getElementById('chart'), ctx = c.getContext('2d');
+    var W = c.width, H = c.height, pad = 46;
+    ctx.clearRect(0,0,W,H);
+    ctx.strokeStyle = '#2e3745'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#8b96a5'; ctx.font = '20px system-ui';
+    for (var i = 0; i <= 4; i++){
+      var y = pad + i * (H - pad * 2) / 4;
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+      ctx.fillText((1 - i * 0.25).toFixed(2), 6, y + 6);
+    }
+    ctx.fillText('эпохи →', W - pad - 90, H - 12);
+    var k = genData[gen].curve;
+    ctx.strokeStyle = '#6fd3c0'; ctx.lineWidth = 4; ctx.beginPath();
+    for (var x = 0; x <= 100; x++){
+      var px = pad + (W - pad * 2) * x / 100;
+      var py = pad + (H - pad * 2) * (1 - (1 - Math.exp(-3.2 * k * x / 100)) * 0.92 - 0.06 * Math.sin(x / 9) * (1 - x / 100));
+      if (x === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#e8a33d'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.beginPath();
+    ctx.moveTo(pad, pad + (H - pad * 2) * 0.08); ctx.lineTo(W - pad, pad + (H - pad * 2) * 0.08); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#e8a33d'; ctx.fillText('прогноз ≈99%', W - pad - 190, pad - 8);
+  }
+  function setGen(gen){
+    currentGen = gen;
+    var d = genData[gen];
+    document.getElementById('fQual').textContent = d.qual;
+    document.getElementById('fEpoch').textContent = d.epoch;
+    document.getElementById('fTime').textContent = d.time;
+    document.getElementById('cLoss').textContent = d.loss;
+    document.getElementById('cAcc').textContent = d.qual;
+    document.getElementById('trainBtn').textContent = 'Обучить модель за ' + d.price;
+    drawChart(gen);
+  }
+  document.querySelectorAll('#genSeg button').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('#genSeg button').forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      setGen(b.dataset.gen);
+    });
+  });
+  setGen('Gen5');
+  document.getElementById('trainBtn').addEventListener('click', function(){
+    document.getElementById('trainMsg').textContent = currentGen + ': обучение запущено за ' + genData[currentGen].price + '. Прогноз ' + genData[currentGen].qual + '.';
+    this.textContent = '✓ Обучение запущено';
+  });
+
+  // --- Заглушки: Модели / Наука / Заказы ---
+  function list(id, items){
+    document.getElementById(id).innerHTML = items.map(function(it){
+      return '<div class="rowitem"><div><b>' + it[0] + '</b><small>' + it[1] + '</small></div><span class="badge ' + it[3] + '">' + it[2] + '</span></div>';
+    }).join('');
+  }
+  list('modelList', [
+    ['CreateAI-7B-Gen5', '7B параметров · точность ≈99% · loss 0.42', 'готова', 'ok'],
+    ['CreateAI-1.3B-Gen3', '1.3B параметров · точность ≈91%', 'архив', '']
+  ]);
+  list('scienceList', [
+    ['Оптимизация энергопотребления', '353.4/374 кВт · цель −10% · награда 2 RP', 'в работе', 'warn'],
+    ['Снижение температуры зала', 'Текущая 22°C · стойка R-3 84°C', '5 RP', 'ok']
+  ]);
+  list('orderList', [
+    ['Заказ #1041 · инференс', 'Клиент A · 101175 TFLOPS · +$1554.7/сек', 'активен', 'ok'],
+    ['Заказ #1042 · обучение', 'Клиент B · Gen5 · $92 940', 'в очереди', 'warn']
+  ]);
+</script>
+</body>
+</html>

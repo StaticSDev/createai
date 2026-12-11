@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreateAI 3D — прототипы GUI: РАСКЛАДКИ</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#14171c;color:#e8edf2;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;padding:28px}
+  h1{font-size:26px;margin:0 0 6px}
+  p.sub{color:#8b96a5;margin:0 0 24px;max-width:860px;line-height:1.55}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;max-width:1400px}
+  a.card{display:block;text-decoration:none;color:inherit;background:#1e242e;border:1px solid #2c333f;border-radius:14px;padding:18px;transition:.18s}
+  a.card:hover{transform:translateY(-3px);border-color:#e8a33d}
+  .num{font-size:12px;color:#e8a33d;font-weight:700;letter-spacing:.12em}
+  .card h2{margin:8px 0 6px;font-size:19px}
+  .card p{margin:0;color:#9aa7b5;font-size:13.5px;line-height:1.55}
+  .pros{margin-top:10px;font-size:12.5px;color:#6fd3c0}
+  .open{margin-top:14px;display:inline-block;background:#e8a33d;color:#171310;font-weight:700;font-size:13px;padding:8px 14px;border-radius:8px}
+  .note{margin-top:26px;color:#77828f;font-size:13px;max-width:920px;line-height:1.6}
+  code{background:#232a34;padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>CreateAI 3D — 10 РАСКЛАДОК GUI (не стилей!)</h1>
+<p class="sub">Стиль у всех один нейтральный — различается только структура: где стоят элементы,
+как добираться до стоек/серверов/обучения без скролла и лишних кликов. Кликай, смотри вживую,
+напиши номер лучшей (или микс элементов разных).</p>
+<div class="grid">
+  <a class="card" href="l01-dashboard/index.html"><span class="num">L01</span><h2>Всё на экране</h2><p>Никаких вкладок и окон: конструктор слева, карта стоек в центре, деталь справа, обучение снизу — всё одновременно.</p><p class="pros">Плюс: всё видно сразу · Минус: плотно</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l02-sidebar/index.html"><span class="num">L02</span><h2>Sidebar-оболочка</h2><p>Левый вертикальный сайдбар с разделами, контент — страница на всю ширину. Классика приложений.</p><p class="pros">Плюс: понятная навигация · Минус: разделы по одному</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l03-windows/index.html"><span class="num">L03</span><h2>Плавающие окна</h2><p>Как рабочий стол: окна стоек/серверов/обучения одновременно, таскаются мышью, панель задач снизу.</p><p class="pros">Плюс: гибко · Минус: окна перекрываются</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l04-ide/index.html"><span class="num">L04</span><h2>IDE-рабочее место</h2><p>Как VS Code: дерево зал→стойки→слоты слева, деталь в центре, инспектор свойств справа, терминал снизу.</p><p class="pros">Плюс: всё находится мгновенно · Минус: «взрослый» вид</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l05-masterdetail/index.html"><span class="num">L05</span><h2>Master-Detail везде</h2><p>Один принцип для всех разделов: список слева, деталь справа. Стойки, серверы, обучение, модели.</p><p class="pros">Плюс: единообразно и быстро · Минус: деталь одна за раз</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l06-hud/index.html"><span class="num">L06</span><h2>HUD-first</h2><p>Интерфейс почти невидим: прицел, подсказка действия, хотбар склада, контекстные карточки у края.</p><p class="pros">Плюс: максимум игры · Минус: детали прячутся в карточки</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l07-wizard/index.html"><span class="num">L07</span><h2>Wizard по шагам</h2><p>Сборка сервера мастером: 1 Куда → 2 Железо → 3 Проверка → 4 Готово, сводка всегда справа.</p><p class="pros">Плюс: новичка ведёт за руку · Минус: для профи лишние клики</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l08-toptabs/index.html"><span class="num">L08</span><h2>Вкладки сверху</h2><p>Браузерные вкладки под шапкой: серверы/стойки/обучение — каждая страница на весь экран.</p><p class="pros">Плюс: просто и привычно · Минус: один раздел за раз</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l09-scroll/index.html"><span class="num">L09</span><h2>Страница + липкие панели</h2><p>Всё одной длинной страницей с якорным меню; деталь стойки липкая и остаётся на экране при скролле.</p><p class="pros">Плюс: ничего не теряется · Минус: длинная страница</p><span class="open">Открыть →</span></a>
+  <a class="card" href="l10-bento/index.html"><span class="num">L10</span><h2>Bento-плитки</h2><p>Мозаика крупных плиток разного размера: карта, деталь, конструктор, обучение — всё одновременно.</p><p class="pros">Плюс: обзорно и красиво · Минус: плитки делят место</p><span class="open">Открыть →</span></a>
+</div>
+<p class="note">Напиши номер лучшей раскладки (можно микс: «L04, но обучение как в L01») — переделаю игровой GUI под неё.
+Плавность от первого лица уже починена в прошлом коммите (сглаживание обзора, инерция, боббинг) — подхватится после перезапуска игры.</p>
+</body>
+</html>

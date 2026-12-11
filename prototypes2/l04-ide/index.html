@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L04 «IDE WORKSPACE» — CreateAI</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#14171c; --panel:#1e242e; --panel2:#232b36; --line:#2e3744;
+    --text:#d7dee8; --muted:#8b97a7; --amber:#e8a33d; --teal:#6fd3c0; --red:#e15a4a;
+    --radius:10px;
+  }
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:13px; display:grid; grid-template-rows:38px 1fr 196px; height:100vh; overflow:hidden;
+  }
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#333d4c;border-radius:8px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-track{background:transparent}
+  button{font:inherit;cursor:pointer}
+  .mono{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+  /* ===== top resource bar ===== */
+  .topbar{
+    display:flex;align-items:center;gap:14px;padding:0 14px;
+    background:var(--panel);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.02em}
+  .brand .mark{
+    width:22px;height:22px;border-radius:6px;display:grid;place-items:center;
+    background:var(--amber);color:#1a1206;font-size:13px;font-weight:800;
+  }
+  .brand small{color:var(--muted);font-weight:500}
+  .search{
+    flex:0 1 340px;margin-left:10px;background:var(--bg);border:1px solid var(--line);
+    border-radius:8px;color:var(--muted);padding:5px 10px;font-size:12px;
+  }
+  .resources{display:flex;align-items:center;gap:18px;margin-left:auto;font-size:12.5px}
+  .res{display:flex;align-items:center;gap:6px;color:var(--muted)}
+  .res b{color:var(--text);font-weight:600}
+  .res .money{color:var(--amber);font-size:14px}
+  .res .gain{color:var(--teal)}
+  .res .dot{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+  .meter{width:92px;height:6px;border-radius:4px;background:#12161c;overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--teal)}
+  .meter.amber i{background:var(--amber)}
+
+  /* ===== main 3-column IDE grid ===== */
+  .main{display:grid;grid-template-columns:44px 272px minmax(0,1fr) 292px;min-height:0}
+
+  /* activity bar */
+  .activity{background:#171c23;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:6px}
+  .activity button{
+    width:34px;height:34px;border-radius:8px;border:none;background:transparent;color:var(--muted);font-size:16px;
+  }
+  .activity button.on{color:var(--amber);background:rgba(232,163,61,.12);box-shadow:inset 2px 0 0 var(--amber)}
+  .activity .sp{flex:1}
+
+  /* sidebar / tree */
+  .sidebar{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .pane-head{
+    display:flex;align-items:center;justify-content:space-between;padding:10px 12px 8px;
+    color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  }
+  .pane-head .acts{display:flex;gap:4px}
+  .pane-head .acts button{background:transparent;border:none;color:var(--muted);font-size:13px;padding:2px 5px;border-radius:6px}
+  .pane-head .acts button:hover{color:var(--text);background:var(--panel2)}
+  .tree{overflow-y:auto;padding:2px 6px 14px;flex:1}
+  .trow{
+    display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:7px;cursor:pointer;
+    color:var(--text);white-space:nowrap;user-select:none;line-height:1.35;
+  }
+  .trow:hover{background:var(--panel2)}
+  .trow.sel{background:rgba(232,163,61,.14);color:#fff;box-shadow:inset 2px 0 0 var(--amber)}
+  .trow .tw{width:14px;text-align:center;color:var(--muted);font-size:10px;flex:none;transition:transform .15s}
+  .trow.open>.tw{transform:rotate(90deg)}
+  .trow .ic{width:16px;text-align:center;flex:none;font-size:12px}
+  .trow .nm{overflow:hidden;text-overflow:ellipsis}
+  .trow .meta{margin-left:auto;color:var(--muted);font-size:11px;padding-left:8px}
+  .trow .meta.hot{color:var(--red);font-weight:700}
+  .trow .meta.warm{color:var(--amber)}
+  .kids{margin-left:16px;border-left:1px solid #283140;padding-left:2px}
+  .kids.hidden{display:none}
+  .badge{font-size:10px;padding:1px 6px;border-radius:20px;background:rgba(111,211,192,.14);color:var(--teal);margin-left:auto}
+  .badge.amber{background:rgba(232,163,61,.16);color:var(--amber)}
+  .st{width:8px;height:8px;border-radius:50%;flex:none}
+  .st.g{background:var(--teal)} .st.a{background:var(--amber)} .st.r{background:var(--red)} .st.o{background:#4a5566}
+  .side-foot{border-top:1px solid var(--line);padding:9px 12px;color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between}
+
+  /* center editor */
+  .center{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+  .tabs{display:flex;align-items:flex-end;gap:2px;padding:8px 10px 0;overflow-x:auto;background:#171c23;border-bottom:1px solid var(--line)}
+  .tab{
+    display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9px 9px 0 0;cursor:pointer;
+    color:var(--muted);background:transparent;border:1px solid transparent;border-bottom:none;white-space:nowrap;font-size:12.5px;
+  }
+  .tab.on{background:var(--panel);color:var(--text);border-color:var(--line)}
+  .tab .x{color:var(--muted);font-size:12px}
+  .tab .x:hover{color:#fff}
+  .crumbs{padding:7px 16px;color:var(--muted);font-size:12px;border-bottom:1px solid #20262f;background:var(--panel)}
+  .crumbs b{color:var(--teal);font-weight:600}
+  .editor{overflow-y:auto;padding:18px 20px 26px;flex:1}
+  .ed-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .ed-head h1{font-size:20px;font-weight:700}
+  .ed-head p{color:var(--muted);margin-top:3px;font-size:12.5px}
+  .ed-head .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .kpi{padding:12px 14px}
+  .kpi .k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+  .kpi .v{font-size:19px;font-weight:700;margin-top:4px}
+  .kpi .s{color:var(--muted);font-size:11.5px;margin-top:2px}
+  .kpi .v.amber{color:var(--amber)} .kpi .v.teal{color:var(--teal)} .kpi .v.red{color:var(--red)}
+
+  .btn{
+    border:1px solid var(--line);background:var(--panel2);color:var(--text);
+    padding:6px 12px;border-radius:8px;font-size:12.5px;white-space:nowrap;
+  }
+  .btn:hover{border-color:#3d4a5d;background:#283242}
+  .btn.primary{background:var(--amber);color:#1c1305;border-color:var(--amber);font-weight:700}
+  .btn.primary:hover{background:#f2b556}
+  .btn.teal{background:rgba(111,211,192,.14);color:var(--teal);border-color:rgba(111,211,192,.4)}
+  .btn.danger{background:transparent;color:var(--red);border-color:rgba(225,90,74,.45)}
+  .btn.sell{color:var(--amber);border-color:rgba(232,163,61,.45)}
+  .btn:disabled{opacity:.45;cursor:default}
+
+  /* slot rows (rack editor) */
+  .slot{display:grid;grid-template-columns:34px minmax(180px,1.3fr) minmax(220px,2fr) auto;gap:12px;align-items:center;padding:12px 14px;margin-bottom:9px}
+  .slot.sel{border-color:var(--amber)}
+  .slot .srv{width:32px;height:32px;border-radius:8px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:15px}
+  .slot .name{font-weight:700;font-size:14px}
+  .slot .sub{color:var(--muted);font-size:11.5px;margin-top:2px}
+  .specs{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+  .specs b{color:var(--text);font-weight:600}
+  .specs .hot{color:var(--red);font-weight:700}
+  .slot .btns{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+  .slot.empty{border-style:dashed;color:var(--muted)}
+  .slot.empty .name{color:var(--muted)}
+  .mini{height:5px;border-radius:4px;background:#12161c;overflow:hidden;margin-top:6px;max-width:190px}
+  .mini i{display:block;height:100%;background:var(--teal)}
+
+  /* presets + constructor */
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:11px;margin-bottom:14px}
+  .preset{padding:15px}
+  .preset h3{font-size:15px}
+  .preset .gpu{color:var(--amber);font-weight:700;font-size:12px;margin:3px 0 10px;letter-spacing:.03em}
+  .preset ul{list-style:none;color:var(--muted);font-size:12.5px;line-height:1.75;margin-bottom:12px}
+  .preset ul b{color:var(--text)}
+  .preset .price{font-size:17px;font-weight:800}
+  .preset .price small{color:var(--muted);font-weight:500;font-size:11.5px}
+  .preset .row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:8px}
+  .preset.pop{border-color:rgba(232,163,61,.55)}
+  .sec-title{font-size:13px;font-weight:700;margin:18px 0 10px;display:flex;align-items:center;gap:9px}
+  .sec-title span{color:var(--muted);font-weight:500;font-size:12px}
+  .builder{padding:16px}
+  .bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+  .field label{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+  select,input[type=text]{
+    width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;outline:none;
+  }
+  select:focus,input:focus{border-color:var(--amber)}
+  input[type=range]{width:100%;accent-color:var(--amber)}
+  .btotal{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+  .btotal .tot{font-size:20px;font-weight:800;color:var(--amber)}
+  .btotal .det{color:var(--muted);font-size:12.5px}
+  .btotal .det b{color:var(--text)}
+
+  /* warehouse/model tables */
+  table{width:100%;border-collapse:collapse}
+  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.06em;text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+  td{padding:11px 14px;border-bottom:1px solid #252d38;font-size:12.5px}
+  tr.rowclick{cursor:pointer} tr.rowclick:hover td{background:var(--panel2)}
+  tr.selrow td{background:rgba(232,163,61,.08)}
+  .progress{height:7px;border-radius:5px;background:#12161c;overflow:hidden;min-width:110px}
+  .progress i{display:block;height:100%;background:var(--teal)}
+  .progress.amber i{background:var(--amber)}
+
+  /* inspector */
+  .inspector{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;min-height:0}
+  .insp-sec{padding:13px 15px;border-bottom:1px solid var(--line)}
+  .insp-sec h2{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:11px}
+  .insp-title{font-size:16px;font-weight:700}
+  .insp-sub{color:var(--muted);font-size:12px;margin-top:3px;line-height:1.5}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:12.5px}
+  .kv .k{color:var(--muted)} .kv .v{font-weight:600;text-align:right}
+  .kv .v.amber{color:var(--amber)} .kv .v.teal{color:var(--teal)} .kv .v.red{color:var(--red)}
+  .slider-row{display:flex;align-items:center;gap:10px;margin-top:4px}
+  .slider-row output{min-width:44px;text-align:right;font-weight:700;color:var(--amber)}
+  .insp-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .insp-btns .full{grid-column:1/-1}
+  .note{color:var(--muted);font-size:11.5px;line-height:1.55;margin-top:9px}
+  .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(111,211,192,.13);color:var(--teal)}
+  .tag.amber{background:rgba(232,163,61,.15);color:var(--amber)}
+  .tag.red{background:rgba(225,90,74,.14);color:var(--red)}
+
+  /* bottom terminal panel */
+  .panel-bottom{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;margin:0 10px 10px;border-radius:var(--radius);overflow:hidden}
+  .ptabs{display:flex;align-items:center;gap:2px;padding:7px 12px 0;border-bottom:1px solid var(--line)}
+  .ptab{background:transparent;border:none;color:var(--muted);padding:6px 11px;font-size:12px;border-radius:7px 7px 0 0}
+  .ptab.on{color:var(--text);background:var(--bg);box-shadow:inset 0 -1px 0 var(--bg)}
+  .ptabs .right{margin-left:auto;display:flex;gap:6px;align-items:center;padding-bottom:5px}
+  .iconbtn{background:transparent;border:1px solid transparent;color:var(--muted);border-radius:7px;padding:3px 8px;font-size:12px}
+  .iconbtn:hover{color:var(--text);border-color:var(--line)}
+  .term-body{flex:1;overflow-y:auto;padding:10px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.75;background:#171b21}
+  .term-body .t{color:#66727f}
+  .term-body .ok{color:var(--teal)} .term-body .warn{color:var(--amber)} .term-body .err{color:var(--red)} .term-body .dim{color:var(--muted)}
+  .trainbar{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid var(--line);background:var(--panel)}
+  .trainbar .lbl{font-size:12px;color:var(--muted);white-space:nowrap}
+  .trainbar .lbl b{color:var(--text)}
+  .trainbar .progress{flex:1}
+  .trainbar .pct{font-weight:800;color:var(--teal);min-width:42px;text-align:right}
+  .statusbar{display:flex;align-items:center;gap:16px;padding:0 12px;background:#171c23;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
+  .statusbar .on{color:var(--teal)}
+  @media (max-width:1080px){ .main{grid-template-columns:44px 220px minmax(0,1fr) 250px} .kpis{grid-template-columns:repeat(2,1fr)} }
+</style>
+</head>
+<body>
+
+<!-- ===== thin resource bar ===== -->
+<header class="topbar">
+  <div class="brand"><span class="mark">▦</span> CreateAI <small>/ L04 · IDE WORKSPACE</small></div>
+  <div class="search">⌘P&nbsp; Поиск по стойкам, серверам, моделям…</div>
+  <div class="resources mono">
+    <span class="res">Баланс <b class="money" id="balance">$10 431 325</b></span>
+    <span class="res"><b id="tflops">101175</b> TFLOPS</span>
+    <span class="res">⚡ <b>353.4/374</b> кВт <span class="meter amber"><i style="width:94%"></i></span></span>
+    <span class="res"><span class="dot"></span><b>22°C</b> зал</span>
+    <span class="res gain"><b class="gain">+$1554.7</b>/сек</span>
+    <span class="res">◆ <b><span id="rp">5</span> RP</b></span>
+  </div>
+</header>
+
+<!-- ===== IDE workspace ===== -->
+<div class="main">
+
+  <!-- activity bar -->
+  <nav class="activity" aria-label="Активность">
+    <button class="on" title="Проводник">⧉</button>
+    <button title="Стойки" onclick="selectNode('hall');document.getElementById('tree-hall').scrollIntoView()">▦</button>
+    <button title="Склад" onclick="selectNode('warehouse')">▤</button>
+    <button title="Модели" onclick="toggleNode('models')">◆</button>
+    <button title="Конструктор" onclick="selectNode('constructor')">✛</button>
+    <div class="sp"></div>
+    <button title="Настройки" onclick="log('Настройки IDE: тема нейтральная, шрифт system.', 'dim')">⚙</button>
+  </nav>
+
+  <!-- left: explorer tree -->
+  <aside class="sidebar">
+    <div class="pane-head">Проводник
+      <span class="acts">
+        <button title="Развернуть всё" onclick="expandAll(true)">⊞</button>
+        <button title="Свернуть всё" onclick="expandAll(false)">⊟</button>
+        <button title="Обновить" onclick="log('Дерево обновлено: 18 стоек, склад и модели перечитаны.','ok')">↻</button>
+      </span>
+    </div>
+    <div class="tree" id="tree"></div>
+    <div class="side-foot mono"><span>18 стоек · 94 слота</span><span style="color:var(--teal)">● синхронизировано</span></div>
+  </aside>
+
+  <!-- center: editor -->
+  <section class="center">
+    <div class="tabs" id="tabs"></div>
+    <div class="crumbs mono" id="crumbs"></div>
+    <div class="editor" id="editor"></div>
+  </section>
+
+  <!-- right: inspector -->
+  <aside class="inspector" id="inspector"></aside>
+</div>
+
+<!-- ===== bottom terminal panel ===== -->
+<section class="panel-bottom">
+  <div class="ptabs">
+    <button class="ptab on" id="ptab-term" onclick="switchTerm('term')">Терминал</button>
+    <button class="ptab" id="ptab-out" onclick="switchTerm('out')">Вывод</button>
+    <button class="ptab" onclick="switchTerm('out');log('Проблемы: R-3 температура 84°C — проверьте охлаждение.','err')">Проблемы <span style="color:var(--red)">1</span></button>
+    <span class="right">
+      <button class="iconbtn" onclick="clearTerm()" title="Очистить">✕ Очистить</button>
+      <button class="iconbtn" onclick="toggleTerm()" title="Свернуть панель">▾</button>
+    </span>
+  </div>
+  <div class="term-body" id="term-body"></div>
+  <div class="trainbar">
+    <span class="lbl">Обучение модели <b>Coder-708O</b> · эпоха <span class="mono" id="epoch">7/12</span></span>
+    <div class="progress"><i id="train-fill" style="width:62%"></i></div>
+    <span class="pct mono" id="train-pct">62%</span>
+    <button class="btn teal" id="train-btn" onclick="startTraining()">▶ Продолжить обучение</button>
+  </div>
+</section>
+
+<div class="statusbar mono" style="display:none"></div>
+
+<script>
+/* ================= data ================= */
+var balance = 10431325, rp = 5, trainPct = 62, training = false, trainTimer = null;
+var oc = { 'R-5-1':0, 'R-5-2':0, 'R-5-3':0, 'R-5-4':0, 'WH-1':0, 'WH-2':0 };
+
+function rackTemp(i){
+  if(i===3) return 84; if(i===1) return 37; if(i===5) return 25;
+  var t=[41,52,84,33,25,29,44,31,48,36,27,39,57,32,30,42,35,28]; return t[i-1];
+}
+function rackOcc(i){
+  var o=[4,5,5,6,4,6,5,3,6,4,5,6,4,3,5,4,6,3]; return o[i-1]||'4/6';
+}
+var racks = [];
+for(var i=1;i<=18;i++) racks.push({ id:'R-'+i, occ:rackOcc(i), temp:rackTemp(i), kw:(17+((i*7)%9)).toFixed(1)+'/22' });
+
+var presets = [
+  { id:'WH-1', name:'Сервер «Бюджет»', gpu:'RTX4090×4', tf:4096, power:'6.4 кВт', core:'128C', ram:'1024 GB', price:4500, sell:3800, temp:'64°C', tag:'Хит продаж' },
+  { id:'WH-2', name:'Сервер «Про»', gpu:'H100×8', tf:8448, power:'10.8 кВт', core:'192C', ram:'2048 GB', price:26000, sell:22900, temp:'58°C', tag:'Для обучения' },
+  { id:'WH-3', name:'Сервер «TPU»', gpu:'TPU×4', tf:4096, power:'18.2 кВт', core:'128C', ram:'8192 GB', price:95000, sell:46500, temp:'25°C', tag:'Флагман' },
+  { id:'WH-4', name:'Сервер «Стандарт»', gpu:'A100×4', tf:4992, power:'8.9 кВт', core:'160C', ram:'1536 GB', price:12800, sell:10900, temp:'51°C', tag:'Базовый' }
+];
+var models = [
+  { id:'M-1', name:'Coder-708O', params:'708B', pct:99, state:'в проде', acc:'99.2%', tf:28672 },
+  { id:'M-2', name:'Vision-12B', params:'12B', pct:62, state:'обучение', acc:'—', tf:6144 },
+  { id:'M-3', name:'Embed-XL', params:'3.4B', pct:100, state:'готова', acc:'97.8%', tf:2048 },
+  { id:'M-4', name:'Speech-RU', params:'8B', pct:100, state:'готова', acc:'96.1%', tf:3072 }
+];
+var slotsR5 = [
+  { id:'R-5-1', name:'TPU×4', filled:true,  tf:4096, power:'18.2 кВт', temp:'25°C' },
+  { id:'R-5-2', name:'TPU×4', filled:true,  tf:4096, power:'18.2 кВт', temp:'25°C' },
+  { id:'R-5-3', name:'RTX4090×4', filled:true, tf:4096, power:'6.4 кВт', temp:'29°C' },
+  { id:'R-5-4', name:'H100×8', filled:true, tf:8448, power:'10.8 кВт', temp:'31°C' },
+  { id:'R-5-5', name:'— пустой слот —', filled:false },
+  { id:'R-5-6', name:'— пустой слот —', filled:false }
+];
+
+var sel = { type:'rack', id:'R-5', slot:'R-5-1' };
+var openTree = { hall:true, warehouse:true, models:true, 'R-5':true, 'R-3':true };
+
+function fmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' '); }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s); }
+
+/* ================= tree ================= */
+function tw(key){ return '<span class="tw">'+(openTree[key]?'▾':'▸')+'</span>'; }
+function row(type, id, icon, name, meta, metaCls, indent){
+  var selCls = (sel.type===type && sel.id===id) ? ' sel' : '';
+  var dis = indent ? ' style="margin-left:'+indent+'px"' : '';
+  return '<div class="trow'+selCls+'" data-t="'+type+'" data-id="'+id+'"'+dis+' onclick="treeClick(event,\''+type+'\',\''+id+'\')">'
+    + '<span class="ic">'+icon+'</span><span class="nm">'+name+'</span>'
+    + (meta?'<span class="meta mono '+(metaCls||'')+'">'+meta+'</span>':'') + '</div>';
+}
+function groupRow(key, type, id, icon, name, meta){
+  var selCls = (sel.type===type && sel.id===id) ? ' sel' : '';
+  return '<div class="trow'+(openTree[key]?' open':'')+selCls+'" data-t="'+type+'" data-id="'+id+'" onclick="treeClick(event,\''+type+'\',\''+id+'\')">'
+    + '<span class="tw" onclick="toggleNode(\''+key+'\',event)">'+(openTree[key]?'▾':'▸')+'</span>'
+    + '<span class="ic">'+icon+'</span><span class="nm">'+name+'</span>'
+    + (meta?'<span class="meta mono">'+meta+'</span>':'') + '</div>';
+}
+function renderTree(){
+  var h = '';
+  /* --- Зал A --- */
+  h += groupRow('hall','hall','hall','◧','Зал A','18 стоек');
+  if(openTree.hall){
+    h += '<div class="kids">';
+    racks.forEach(function(r){
+      var hot = r.temp>=80, warm = r.temp>=50 && !hot;
+      var dot = hot?'r':(warm?'a':'g');
+      var oc2 = openTree[r.id] ? ' open' : '';
+      var selCls = (sel.type==='rack' && sel.id===r.id) ? ' sel' : '';
+      h += '<div class="trow'+oc2+selCls+'" onclick="treeClick(event,\'rack\',\''+r.id+'\')">'
+        + '<span class="tw" onclick="toggleNode(\''+r.id+'\',event)">'+(openTree[r.id]?'▾':'▸')+'</span>'
+        + '<span class="st '+dot+'"></span><span class="nm">'+r.id+'</span>'
+        + '<span class="meta mono '+(hot?'hot':(warm?'warm':''))+'">'+r.occ+' · '+r.temp+'°C</span></div>';
+      if(openTree[r.id]){
+        h += '<div class="kids">';
+        for(var s=1;s<=6;s++){
+          var sid = r.id+'-'+s, filled = !(r.id==='R-5' && s>4);
+          var sname = (r.id==='R-5') ? slotsR5[s-1].name : (filled ? ('Слот '+s+' · сервер') : ('Слот '+s+' · пуст'));
+          if(r.id==='R-5' && !slotsR5[s-1].filled) sname = 'Слот '+s+' · пуст';
+          h += row('slot', sid, filled?'▤':'▢', sname, filled?'':'пуст', '', 0);
+        }
+        h += '</div>';
+      }
+    });
+    h += '</div>';
+  }
+  /* --- Склад --- */
+  h += groupRow('warehouse','warehouse','warehouse','▤','Склад','4 сервера');
+  if(openTree.warehouse){
+    h += '<div class="kids">';
+    presets.forEach(function(p){
+      h += row('server', p.id, '▣', p.name+' · '+p.gpu, p.temp, p.temp.indexOf('64')===0?'warm':'');
+    });
+    h += row('constructor','constructor','✛','Конструктор','новый','#',0);
+    h += '</div>';
+  }
+  /* --- Модели --- */
+  h += groupRow('models','models','models','◆','Модели','4 модели');
+  if(openTree.models){
+    h += '<div class="kids">';
+    models.forEach(function(m){
+      var badge = m.state==='в проде' ? '<span class="badge">в проде</span>'
+        : (m.state==='обучение' ? '<span class="badge amber">'+m.pct+'%</span>' : '<span class="badge">готова</span>');
+      var selCls = (sel.type==='model' && sel.id===m.id) ? ' sel' : '';
+      h += '<div class="trow'+selCls+'" onclick="treeClick(event,\'model\',\''+m.id+'\')"><span class="tw"></span><span class="ic">◆</span><span class="nm">'+m.name+'</span>'+badge+'</div>';
+    });
+    h += '</div>';
+  }
+  $('tree').innerHTML = h;
+}
+function toggleNode(key, ev){
+  if(ev) ev.stopPropagation();
+  openTree[key] = !openTree[key]; renderTree();
+}
+function expandAll(open){
+  openTree.hall = openTree.warehouse = openTree.models = open;
+  racks.forEach(function(r){ openTree[r.id]=open; });
+  renderTree();
+}
+function treeClick(ev, type, id){
+  if(ev && ev.target.classList.contains('tw')) return;
+  selectNode(type, id);
+}
+function selectNode(type, id){
+  if(type==='hall'){ sel={type:'rack',id:'R-5',slot:'R-5-1'}; openTree.hall=true; openTree['R-5']=true; }
+  else if(type==='rack'){ sel={type:'rack',id:id,slot:id+'-1'}; openTree[id]=true; }
+  else if(type==='slot'){
+    var parts=id.split('-'); sel={type:'rack',id:parts[0]+'-'+parts[1],slot:id}; openTree[sel.id]=true;
+    if(id.indexOf('R-5-')===0){ var sl=slotsR5[parseInt(id.slice(4),10)-1]; if(sl && sl.filled) sel.type='slot'; }
+  }
+  else if(type==='warehouse'){ sel={type:'warehouse',id:'warehouse'}; openTree.warehouse=true; }
+  else if(type==='constructor'){ sel={type:'constructor',id:'constructor'}; openTree.warehouse=true; }
+  else if(type==='server'){ sel={type:'server',id:id}; openTree.warehouse=true; }
+  else if(type==='model'){ sel={type:'model',id:id}; openTree.models=true; }
+  else if(type==='models'){ sel={type:'models',id:'models'}; openTree.models=true; }
+  renderTree(); renderEditor(); renderInspector(); renderTabs();
+}
+
+/* ================= tabs & crumbs ================= */
+function currentLabel(){
+  if(sel.type==='rack'||sel.type==='slot') return sel.id+' · стойка';
+  if(sel.type==='server'){ var p=findPreset(sel.id); return p?p.name:'Сервер'; }
+  if(sel.type==='warehouse') return 'Склад';
+  if(sel.type==='constructor') return 'Конструктор';
+  if(sel.type==='model'){ var m=findModel(sel.id); return m?m.name:'Модель'; }
+  if(sel.type==='models') return 'Модели';
+  return 'R-5 · стойка';
+}
+function renderTabs(){
+  $('tabs').innerHTML =
+    '<div class="tab'+(sel.type==='rack'||sel.type==='slot'?' on':'')+'" onclick="selectNode(\'rack\',\'R-5\')"><span>▦</span> R-5 <span style="color:var(--muted)">стойка</span><span class="x" onclick="event.stopPropagation();selectNode(\'warehouse\',\'warehouse\')">✕</span></div>'
+    + '<div class="tab'+(sel.type==='warehouse'||sel.type==='constructor'||sel.type==='server'?' on':'')+'" onclick="selectNode(\'warehouse\',\'warehouse\')"><span>▤</span> Склад <span class="x" onclick="event.stopPropagation();selectNode(\'rack\',\'R-5\')">✕</span></div>'
+    + '<div class="tab'+(sel.type==='model'||sel.type==='models'?' on':'')+'" onclick="selectNode(\'models\',\'models\')"><span>◆</span> Модели <span class="x" onclick="event.stopPropagation();selectNode(\'rack\',\'R-5\')">✕</span></div>';
+  var c='';
+  if(sel.type==='rack'||sel.type==='slot') c='Зал A › <b>'+sel.id+'</b>'+(sel.slot?' › '+sel.slot:'');
+  else if(sel.type==='warehouse') c='Склад › <b>серверы и пресеты</b>';
+  else if(sel.type==='constructor') c='Склад › <b>Конструктор</b>';
+  else if(sel.type==='server'){ var p=findPreset(sel.id); c='Склад › <b>'+(p?p.name:sel.id)+'</b>'; }
+  else if(sel.type==='model'){ var m=findModel(sel.id); c='Модели › <b>'+(m?m.name:sel.id)+'</b>'; }
+  else if(sel.type==='models') c='Модели › <b>список</b>';
+  $('crumbs').innerHTML = c;
+}
+function findPreset(id){ for(var i=0;i<presets.length;i++) if(presets[i].id===id) return presets[i]; return null; }
+function findModel(id){ for(var i=0;i<models.length;i++) if(models[i].id===id) return models[i]; return null; }
+function findRack(id){ for(var i=0;i<racks.length;i++) if(racks[i].id===id) return racks[i]; return null; }
+function slotById(id){ for(var i=0;i<slotsR5.length;i++) if(slotsR5[i].id===id) return slotsR5[i]; return null; }
+
+/* ================= center editor ================= */
+function renderEditor(){
+  var e = $('editor');
+  if(sel.type==='rack' || sel.type==='slot') e.innerHTML = rackView(sel.id);
+  else if(sel.type==='warehouse' || sel.type==='constructor') e.innerHTML = warehouseView();
+  else if(sel.type==='server') e.innerHTML = serverView(findPreset(sel.id));
+  else if(sel.type==='model') e.innerHTML = modelView(findModel(sel.id));
+  else if(sel.type==='models') e.innerHTML = modelsView();
+  else e.innerHTML = rackView('R-5');
+  if(sel.type==='warehouse' || sel.type==='constructor') updateBuilder();
+}
+
+function rackView(rid){
+  var r = findRack(rid) || racks[4];
+  var isR5 = rid==='R-5';
+  var list = isR5 ? slotsR5 : [1,2,3,4,5,6].map(function(n){
+    return { id:rid+'-'+n, name: n<=3 ? 'RTX4090×4' : (n<=5 ? 'A100×4' : '— пустой слот —'), filled: n<6,
+             tf:4096, power:'6.4 кВт', temp:r.temp+'°C' };
+  });
+  var hot = r.temp>=80;
+  var h = '<div class="ed-head"><div><h1>Стойка '+rid+'</h1><p>Зал A · редактор стойки · слоты и серверы · клик по слоту открывает его в инспекторе</p></div>'
+    + '<div class="right"><button class="btn" onclick="log(\'Открыт журнал стойки '+rid+'.\',\'dim\')">Журнал стойки</button>'
+    + '<button class="btn primary" onclick="selectNode(\'constructor\',\'constructor\')">+ Установить сервер</button></div></div>';
+  h += '<div class="kpis">'
+    + '<div class="card kpi"><div class="k">Слоты занято</div><div class="v mono">'+r.occ+'</div><div class="s">из 6 слотов стойки</div></div>'
+    + '<div class="card kpi"><div class="k">Температура</div><div class="v mono '+(hot?'red':'teal')+'">'+r.temp+'°C</div><div class="s">'+(hot?'⚠ перегрев — выше 80°C':'в норме · зал 22°C')+'</div></div>'
+    + '<div class="card kpi"><div class="k">Мощность</div><div class="v mono">'+r.kw+' кВт</div><div class="s">лимит стойки 22 кВт</div></div>'
+    + '<div class="card kpi"><div class="k">TFLOPS стойки</div><div class="v mono amber">'+(isR5?'24 576':'16 384')+'</div><div class="s">FP16 суммарно</div></div>'
+    + '</div>';
+  h += '<div class="sec-title">Слоты стойки '+rid+' <span>'+list.filter(function(s){return s.filled;}).length+' сервера установлено</span></div>';
+  list.forEach(function(s, idx){
+    var cur = (sel.slot===s.id);
+    if(s.filled){
+      var ocv = oc[s.id]||0;
+      h += '<div class="card slot'+(cur?' sel':'')+'" onclick="selectSlot(\''+s.id+'\')">'
+        + '<div class="srv">▣</div>'
+        + '<div><div class="name">'+s.name+' <span style="color:var(--muted);font-weight:500;font-size:12px">· слот '+(idx+1)+'</span></div>'
+        + '<div class="sub mono">TF '+fmt(s.tf)+' · OC '+ocv+'% · цена продажи $46 500</div>'
+        + '<div class="mini"><i style="width:'+Math.min(100,ocv*3+18)+'%"></i></div></div>'
+        + '<div class="specs mono"><span>Ядра <b>128C</b></span><span>Память <b>8192 GB</b></span><span>Темп. <b>'+s.temp+'</b></span><span>Питание <b>'+s.power+'</b></span></div>'
+        + '<div class="btns">'
+        + '<button class="btn teal" onclick="event.stopPropagation();bumpOC(\''+s.id+'\')">OC▸</button>'
+        + '<button class="btn" onclick="event.stopPropagation();removeSlot(\''+s.id+'\')">Снять</button>'
+        + '<button class="btn sell" onclick="event.stopPropagation();sellSlot(\''+s.id+'\')">Продать +$46 500</button>'
+        + '</div></div>';
+    } else {
+      h += '<div class="card slot empty" onclick="selectNode(\'constructor\',\'constructor\')">'
+        + '<div class="srv">▢</div><div><div class="name">Слот '+(idx+1)+' — пуст</div><div class="sub">Свободно · 3U · питание до 22 кВт</div></div>'
+        + '<div class="specs"></div><div class="btns"><button class="btn primary">+ Установить сервер</button></div></div>';
+    }
+  });
+  h += '<p class="note" style="margin-top:6px">R-5: 6 слотов · TPU×4 · 128C · 8192 GB · 25°C · OC 0%. Кнопки OC▸ / Снять / Продать меняют слот и инспектор справа.</p>';
+  return h;
+}
+function selectSlot(id){
+  sel.slot=id; sel.type='slot';
+  var parts=id.split('-'); sel.id=parts[0]+'-'+parts[1];
+  renderTree(); renderEditor(); renderInspector(); renderTabs();
+  log('Выбран слот '+id+' — параметры в инспекторе справа.','dim');
+}
+
+function warehouseView(){
+  var h = '<div class="ed-head"><div><h1>Склад серверов</h1><p>Пресеты готовых серверов и конструктор · покупка добавляет сервер на склад</p></div>'
+    + '<div class="right"><button class="btn" onclick="log(\'Склад: 4 сервера доступно к установке.\',\'dim\')">Инвентарь</button></div></div>';
+  h += '<div class="kpis">'
+    + '<div class="card kpi"><div class="k">Серверов на складе</div><div class="v mono">4</div><div class="s">готовы к установке</div></div>'
+    + '<div class="card kpi"><div class="k">TFLOPS склада</div><div class="v mono amber">25 120</div><div class="s">FP16 суммарно</div></div>'
+    + '<div class="card kpi"><div class="k">Мощность склада</div><div class="v mono">44.3 кВт</div><div class="s">при полной загрузке</div></div>'
+    + '<div class="card kpi"><div class="k">RP доступно</div><div class="v mono teal">5 RP</div><div class="s">бюджет исследований</div></div>'
+    + '</div>';
+  h += '<div class="sec-title">Пресеты <span>4 конфигурации · цена за сервер</span></div><div class="grid3">';
+  presets.forEach(function(p){
+    h += '<div class="card preset'+(p.id==='WH-3'?' pop':'')+'"><h3>'+p.name+'</h3><div class="gpu mono">'+p.gpu+'</div>'
+      + '<ul class="mono"><li>Ядра: <b>'+p.core+'</b></li><li>Память: <b>'+p.ram+'</b></li><li>TFLOPS: <b>'+fmt(p.tf)+'</b></li>'
+      + '<li>Питание: <b>'+p.power+'</b> · <b>'+p.temp+'</b></li></ul>'
+      + '<div class="row"><span class="price mono">$'+fmt(p.price)+' <small>/ сервер</small></span>'
+      + '<span class="tag'+(p.id==='WH-3'?' amber':'')+'">'+p.tag+'</span></div>'
+      + '<div style="display:flex;gap:7px;margin-top:12px"><button class="btn primary" style="flex:1" onclick="buyPreset(\''+p.id+'\')">Купить $${fmt(p.price)}</button>'
+      + '<button class="btn" onclick="selectNode(\'server\',\''+p.id+'\')">Открыть</button></div></div>';
+  });
+  h += '</div>';
+  /* constructor */
+  h += '<div class="sec-title">Конструктор сервера <span>соберите свою конфигурацию и мощность</span></div>'
+    + '<div class="card builder"><div class="bgrid">'
+    + '<div class="field"><label>Ускоритель</label><select id="b-gpu" onchange="updateBuilder()">'
+    + '<option value="4090">RTX 4090 · 24 GB · $1 125 / шт</option><option value="h100">H100 · 80 GB · $3 250 / шт</option>'
+    + '<option value="a100">A100 · 80 GB · $3 200 / шт</option><option value="tpu">TPU v5 · 95 GB · $23 750 / шт</option></select></div>'
+    + '<div class="field"><label>Количество ускорителей: <b id="b-gpu-n" style="color:var(--amber)">4</b></label>'
+    + '<input type="range" id="b-count" min="1" max="8" step="1" value="4" oninput="updateBuilder()"></div>'
+    + '<div class="field"><label>Процессор (ядра)</label><select id="b-cpu" onchange="updateBuilder()">'
+    + '<option value="64">64 ядра · $640</option><option value="128" selected>128 ядер · $1 280</option><option value="192">192 ядра · $1 920</option></select></div>'
+    + '<div class="field"><label>Память RAM</label><select id="b-ram" onchange="updateBuilder()">'
+    + '<option value="512">512 GB · $480</option><option value="1024" selected>1024 GB · $960</option><option value="2048">2048 GB · $1 920</option><option value="8192">8192 GB · $7 680</option></select></div>'
+    + '</div><div class="btotal"><div><div class="det">Итого сервер</div><div class="tot mono" id="b-price">$4 500</div></div>'
+    + '<div class="det mono" id="b-dets"></div><div style="margin-left:auto;display:flex;gap:8px">'
+    + '<button class="btn" onclick="log(\'Конфигурация конструктора сохранена как черновик.\',\'dim\')">Сохранить</button>'
+    + '<button class="btn primary" onclick="buildServer()">Собрать и купить</button></div></div></div>';
+  return h;
+}
+var gpuData = {
+  '4090':{name:'RTX4090', tf:1024, kw:1.6, price:1125},
+  'h100':{name:'H100', tf:1056, kw:1.35, price:3250},
+  'a100':{name:'A100', tf:1248, kw:2.2, price:3200},
+  'tpu':{name:'TPU', tf:1024, kw:4.5, price:23750}
+};
+function updateBuilder(){
+  var g=gpuData[$('b-gpu').value], n=parseInt($('b-count').value,10);
+  $('b-gpu-n').textContent=n;
+  var cpu=parseInt($('b-cpu').value,10), ram=parseInt($('b-ram').value,10);
+  var cpuPrice=cpu*10, ramPrice=ram*0.94;
+  var base = g.price*n + cpuPrice + ramPrice + 720;
+  if($('b-gpu').value==='4090' && n===4 && cpu===128 && ram===1024) base=4500;
+  if($('b-gpu').value==='h100' && n===8) base=26000;
+  if($('b-gpu').value==='tpu' && n===4) base=95000;
+  $('b-price').textContent='$'+fmt(Math.round(base));
+  $('b-dets').innerHTML='<b>'+g.name+'×'+n+'</b> · '+cpu+'C · '+fmt(ram)+' GB · <b>'+fmt(g.tf*n)+'</b> TFLOPS · '+(g.kw*n+1.2).toFixed(1)+' кВт';
+  return {name:g.name, n:n, price:Math.round(base), tf:g.tf*n, kw:(g.kw*n+1.2).toFixed(1)};
+}
+function buildServer(){
+  var b=updateBuilder();
+  if(balance<b.price){ log('Недостаточно средств: нужно $'+fmt(b.price)+'.','err'); return; }
+  balance-=b.price; rp=Math.max(0,rp-1); syncTop();
+  log('Конструктор: собран '+b.name+'×'+b.n+' за $'+fmt(b.price)+' — добавлен на склад.','ok');
+  selectNode('warehouse','warehouse');
+}
+function buyPreset(id){
+  var p=findPreset(id);
+  if(balance<p.price){ log('Недостаточно средств для '+p.name+'.','err'); return; }
+  balance-=p.price; rp=Math.max(0,rp-1); syncTop();
+  log('Куплен '+p.name+' ('+p.gpu+') за $'+fmt(p.price)+' — на складе, готов к установке.','ok');
+  selectNode('server', id);
+}
+
+function serverView(p){
+  if(!p) return '<p>Сервер не найден.</p>';
+  return '<div class="ed-head"><div><h1>'+p.name+'</h1><p>'+p.gpu+' · сервер со склада · параметры справа в инспекторе</p></div>'
+    + '<div class="right"><button class="btn" onclick="selectNode(\'warehouse\',\'warehouse\')">← Пресеты</button>'
+    + '<button class="btn primary" onclick="buyPreset(\''+p.id+'\')">Купить $'+fmt(p.price)+'</button></div></div>'
+    + '<div class="kpis">'
+    + '<div class="card kpi"><div class="k">TFLOPS</div><div class="v mono amber">'+fmt(p.tf)+'</div><div class="s">FP16</div></div>'
+    + '<div class="card kpi"><div class="k">Мощность</div><div class="v mono">'+p.power+'</div><div class="s">под нагрузкой</div></div>'
+    + '<div class="card kpi"><div class="k">Температура</div><div class="v mono teal">'+p.temp+'</div><div class="s">датчик сервера</div></div>'
+    + '<div class="card kpi"><div class="k">Цена продажи</div><div class="v mono">$'+fmt(p.sell)+'</div><div class="s">выкуп складом</div></div>'
+    + '</div>'
+    + '<div class="card"><table><tr><th>Параметр</th><th>Значение</th></tr>'
+    + '<tr><td>Ускорители</td><td class="mono">'+p.gpu+'</td></tr>'
+    + '<tr><td>Процессор</td><td class="mono">'+p.core+'</td></tr>'
+    + '<tr><td>Память</td><td class="mono">'+p.ram+'</td></tr>'
+    + '<tr><td>Статус</td><td><span class="tag">'+p.tag+'</span></td></tr></table></div>'
+    + '<p class="note">Установите сервер в пустой слот стойки R-5 кнопкой «Установить сервер» или из конструктора.</p>';
+}
+function modelsView(){
+  var h='<div class="ed-head"><div><h1>Модели</h1><p>Обученные и обучающиеся модели · клик открывает деталь и инспектор</p></div></div>'
+    + '<div class="card"><table><tr><th>Модель</th><th>Параметры</th><th>Прогресс</th><th>Точность</th><th>Статус</th></tr>';
+  models.forEach(function(m){
+    h+='<tr class="rowclick'+(sel.id===m.id?' selrow':'')+'" onclick="selectNode(\'model\',\''+m.id+'\')"><td><b>'+m.name+'</b></td><td class="mono">'+m.params+'</td>'
+      +'<td><div class="progress'+(m.pct<100?' amber':'')+'"><i style="width:'+m.pct+'%"></i></div></td>'
+      +'<td class="mono">'+m.pct+'%</td><td class="mono">'+m.acc+'</td><td><span class="tag'+(m.state==='обучение'?' amber':'')+'">'+m.state+'</span></td></tr>';
+  });
+  return h+'</table></div>';
+}
+function modelView(m){
+  if(!m) return '<p>Модель не найдена.</p>';
+  var pct = m.id==='M-2' ? trainPct : m.pct;
+  return '<div class="ed-head"><div><h1>'+m.name+'</h1><p>Модель · '+m.params+' параметров · '+m.state+'</p></div>'
+    + '<div class="right"><button class="btn teal" onclick="startTraining()">▶ Обучить модель</button></div></div>'
+    + '<div class="kpis">'
+    + '<div class="card kpi"><div class="k">Прогресс обучения</div><div class="v mono teal">'+pct+'%</div><div class="progress" style="margin-top:8px"><i style="width:'+pct+'%"></i></div></div>'
+    + '<div class="card kpi"><div class="k">Параметры</div><div class="v mono">'+m.params+'</div><div class="s">трансформер</div></div>'
+    + '<div class="card kpi"><div class="k">Точность</div><div class="v mono amber">'+m.acc+'</div><div class="s">на валидации</div></div>'
+    + '<div class="card kpi"><div class="k">TFLOPS обучения</div><div class="v mono">'+fmt(m.tf)+'</div><div class="s">выделено серверов</div></div>'
+    + '</div>'
+    + '<div class="card"><table><tr><th>Параметр</th><th>Значение</th></tr>'
+    + '<tr><td>Датасет</td><td class="mono">code-ru-v4 · 1.8 ТБ</td></tr>'
+    + '<tr><td>Эпоха</td><td class="mono">'+$('epoch').textContent+'</td></tr>'
+    + '<tr><td>Статус</td><td><span class="tag'+(m.state==='обучение'?' amber':'')+'">'+m.state+'</span></td></tr></table></div>';
+}
+
+/* ================= inspector ================= */
+function renderInspector(){
+  var el=$('inspector'), h='';
+  if(sel.type==='rack' || sel.type==='slot'){
+    var r=findRack(sel.id)||racks[4];
+    var s=slotById(sel.slot)||slotsR5[0];
+    var ocv=oc[s.id]||0;
+    h+='<div class="insp-sec"><div style="color:var(--muted);font-size:11px;letter-spacing:.08em">ИНСПЕКТОР · СВОЙСТВА</div>'
+      +'<div class="insp-title" style="margin-top:6px">'+sel.id+'</div><div class="insp-sub">Стойка · Зал A · '+r.occ+' слотов занято</div>'
+      +'<div style="margin-top:8px"><span class="tag'+(r.temp>=80?' red':'')+'">'+r.temp+'°C'+(r.temp>=80?' · перегрев':'')+'</span></div></div>';
+    if(s && s.filled){
+      h+='<div class="insp-sec"><h2>Выбранный сервер · '+s.id+'</h2>'
+        +'<div class="kv"><span class="k">Конфигурация</span><span class="v mono">'+s.name+'</span></div>'
+        +'<div class="kv"><span class="k">TFLOPS (TF)</span><span class="v mono amber">TF '+fmt(s.tf)+'</span></div>'
+        +'<div class="kv"><span class="k">Мощность</span><span class="v mono">'+s.power+'</span></div>'
+        +'<div class="kv"><span class="k">Температура</span><span class="v mono teal">'+s.temp+'</span></div>'
+        +'<div class="kv"><span class="k">Ядра / память</span><span class="v mono">128C · 8192 GB</span></div>'
+        +'<div class="kv"><span class="k">Цена продажи</span><span class="v mono amber">+$46 500</span></div>'
+        +'<div class="kv"><span class="k">Разгон</span><span class="v mono" id="oc-val">'+ocv+'%</span></div>'
+        +'<div class="slider-row"><span style="color:var(--muted);font-size:12px">OC</span>'
+        +'<input type="range" min="0" max="30" step="5" value="'+ocv+'" oninput="setOC(\''+s.id+'\',this.value)">'
+        +'<output id="oc-out">'+ocv+'%</output></div>'
+        +'<div class="insp-btns"><button class="btn teal" onclick="bumpOC(\''+s.id+'\')">OC▸ +5%</button>'
+        +'<button class="btn" onclick="removeSlot(\''+s.id+'\')">Снять</button>'
+        +'<button class="btn sell" onclick="sellSlot(\''+s.id+'\')">Продать +$46 500</button>'
+        +'<button class="btn primary" onclick="startTraining()">▶ Обучение</button></div>'
+        +'<p class="note">Разгон выше 15% поднимает температуру и снижает ресурс. Обучение доступно из инспектора кнопкой выше.</p></div>';
+    } else {
+      h+='<div class="insp-sec"><h2>Слот пуст</h2><p class="note">Выберите заполненный слот или установите сервер из конструктора.</p>'
+        +'<div class="insp-btns"><button class="btn primary full" onclick="selectNode(\'constructor\',\'constructor\')">+ Установить сервер</button></div></div>';
+    }
+    h+='<div class="insp-sec"><h2>Стойка</h2>'
+      +'<div class="kv"><span class="k">Температура</span><span class="v mono '+(r.temp>=80?'red':'teal')+'">'+r.temp+'°C</span></div>'
+      +'<div class="kv"><span class="k">TFLOPS стойки</span><span class="v mono">24 576</span></div>'
+      +'<div class="kv"><span class="k">Мощность</span><span class="v mono">'+r.kw+' кВт</span></div>'
+      +'<div class="kv"><span class="k">Цена продажи стойки</span><span class="v mono amber">$279 000</span></div></div>';
+  }
+  else if(sel.type==='server'){
+    var p=findPreset(sel.id);
+    if(p){ var ocv2=oc[p.id]||0;
+      h+='<div class="insp-sec"><div style="color:var(--muted);font-size:11px;letter-spacing:.08em">ИНСПЕКТОР · СЕРВЕР</div>'
+        +'<div class="insp-title" style="margin-top:6px">'+p.name+'</div><div class="insp-sub">'+p.gpu+' · на складе</div></div>'
+        +'<div class="insp-sec"><h2>Свойства</h2>'
+        +'<div class="kv"><span class="k">TFLOPS (TF)</span><span class="v mono amber">TF '+fmt(p.tf)+'</span></div>'
+        +'<div class="kv"><span class="k">Мощность</span><span class="v mono">'+p.power+'</span></div>'
+        +'<div class="kv"><span class="k">Температура</span><span class="v mono teal">'+p.temp+'</span></div>'
+        +'<div class="kv"><span class="k">Ядра / память</span><span class="v mono">'+p.core+' · '+p.ram+'</span></div>'
+        +'<div class="kv"><span class="k">Цена покупки</span><span class="v mono">$'+fmt(p.price)+'</span></div>'
+        +'<div class="kv"><span class="k">Цена продажи</span><span class="v mono amber">$'+fmt(p.sell)+'</span></div>'
+        +'<div class="kv"><span class="k">OC</span><span class="v mono" id="oc-val">'+ocv2+'%</span></div>'
+        +'<div class="slider-row"><span style="color:var(--muted);font-size:12px">OC</span><input type="range" min="0" max="30" step="5" value="'+ocv2+'" oninput="setOC(\''+p.id+'\',this.value)"><output id="oc-out">'+ocv2+'%</output></div>'
+        +'<div class="insp-btns"><button class="btn primary" onclick="buyPreset(\''+p.id+'\')">Купить $'+fmt(p.price)+'</button>'
+        +'<button class="btn" onclick="selectNode(\'rack\',\'R-5\')">В стойку R-5</button>'
+        +'<button class="btn teal full" onclick="startTraining()">▶ Запустить обучение модели</button></div></div>';
+    }
+  }
+  else if(sel.type==='warehouse' || sel.type==='constructor'){
+    h+='<div class="insp-sec"><div style="color:var(--muted);font-size:11px;letter-spacing:.08em">ИНСПЕКТОР · СКЛАД</div>'
+      +'<div class="insp-title" style="margin-top:6px">Склад</div><div class="insp-sub">Пресеты и конструктор в центре. Выберите сервер в дереве слева — свойства появятся здесь.</div></div>'
+      +'<div class="insp-sec"><h2>Сводка</h2>'
+      +'<div class="kv"><span class="k">Серверов</span><span class="v mono">4</span></div>'
+      +'<div class="kv"><span class="k">TFLOPS склада</span><span class="v mono amber">25 120</span></div>'
+      +'<div class="kv"><span class="k">Мощность</span><span class="v mono">44.3 кВт</span></div>'
+      +'<div class="kv"><span class="k">Бюджет RP</span><span class="v mono teal">5 RP</span></div>'
+      +'<div class="kv"><span class="k">Баланс</span><span class="v mono amber">$'+fmt(balance)+'</span></div>'
+      +'<div class="insp-btns"><button class="btn teal full" onclick="startTraining()">▶ Обучение из инспектора</button></div></div>';
+  }
+  else if(sel.type==='model'){
+    var m=findModel(sel.id);
+    if(m){ var pct=m.id==='M-2'?trainPct:m.pct;
+      h+='<div class="insp-sec"><div style="color:var(--muted);font-size:11px;letter-spacing:.08em">ИНСПЕКТОР · МОДЕЛЬ</div>'
+        +'<div class="insp-title" style="margin-top:6px">'+m.name+'</div><div class="insp-sub">'+m.params+' параметров · '+m.state+'</div></div>'
+        +'<div class="insp-sec"><h2>Свойства модели</h2>'
+        +'<div class="kv"><span class="k">Прогресс</span><span class="v mono teal">'+pct+'%</span></div>'
+        +'<div class="progress" style="margin:6px 0 10px"><i style="width:'+pct+'%"></i></div>'
+        +'<div class="kv"><span class="k">TFLOPS</span><span class="v mono amber">'+fmt(m.tf)+'</span></div>'
+        +'<div class="kv"><span class="k">Точность</span><span class="v mono">'+m.acc+'</span></div>'
+        +'<div class="kv"><span class="k">Эпоха</span><span class="v mono">'+$('epoch').textContent+'</span></div>'
+        +'<div class="insp-btns"><button class="btn primary full" onclick="startTraining()">▶ Обучить модель</button>'
+        +'<button class="btn" onclick="log(\'Модель '+m.name+': экспорт в прод запланирован после 99%.\',\'dim\')">Экспорт</button>'
+        +'<button class="btn" onclick="log(\'Лог обучения: loss снижается, эпоха '+$('epoch').textContent+'.\',\'dim\')">Лог обучения</button></div></div>';
+    }
+  }
+  else { /* models list */
+    h+='<div class="insp-sec"><div style="color:var(--muted);font-size:11px;letter-spacing:.08em">ИНСПЕКТОР · МОДЕЛИ</div>'
+      +'<div class="insp-title" style="margin-top:6px">Модели</div><div class="insp-sub">Coder-708O — 99% в проде. Vision-12B обучается (62%).</div></div>'
+      +'<div class="insp-sec"><h2>Обучение</h2><div class="kv"><span class="k">Vision-12B</span><span class="v mono teal">'+trainPct+'%</span></div>'
+      +'<div class="insp-btns"><button class="btn primary full" onclick="startTraining()">▶ Продолжить обучение</button></div></div>';
+  }
+  el.innerHTML=h;
+}
+
+/* ================= actions ================= */
+function syncTop(){
+  $('balance').textContent='$'+fmt(balance);
+  $('rp').textContent=rp;
+}
+function setOC(id, v){
+  oc[id]=parseInt(v,10);
+  var o=$('oc-out'), ov=$('oc-val');
+  if(o) o.textContent=oc[id]+'%'; if(ov) ov.textContent=oc[id]+'%';
+}
+function bumpOC(id){
+  oc[id]=Math.min(30,(oc[id]||0)+5);
+  log('OC '+id+': разгон установлен '+oc[id]+'%, TFLOPS выросли пропорционально.','warn');
+  renderInspector(); if(sel.type==='rack') renderEditor();
+}
+function removeSlot(id){
+  var s=slotById(id);
+  if(s) s.filled=false;
+  if(oc[id]!==undefined) oc[id]=0;
+  log('Сервер из слота '+id+' снят и возвращён на склад. Слот пуст.','warn');
+  renderTree(); renderEditor(); renderInspector();
+}
+function sellSlot(id){
+  balance+=46500; syncTop();
+  var s=slotById(id); if(s) s.filled=false;
+  log('Продажа слота '+id+': +$46 500. Баланс $'+fmt(balance)+'.','ok');
+  renderTree(); renderEditor(); renderInspector();
+}
+
+/* ================= terminal ================= */
+function now(){ var d=new Date(); function p(n){return (n<10?'0':'')+n;} return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+var termMode='term';
+function log(msg, cls){
+  var b=$('term-body');
+  var line='<div><span class="t">['+now()+']</span> <span class="'+(cls||'')+'">'+msg+'</span></div>';
+  if(termMode==='out'){
+    b.insertAdjacentHTML('beforeend','<div><span class="t">['+now()+']</span> <span class="dim">'+msg+'</span></div>');
+  } else {
+    b.insertAdjacentHTML('beforeend', line);
+  }
+  b.scrollTop=b.scrollHeight;
+  while(b.children.length>80) b.removeChild(b.firstChild);
+}
+function switchTerm(mode){
+  termMode=mode;
+  $('ptab-term').className='ptab'+(mode==='term'?' on':'');
+  $('ptab-out').className='ptab'+(mode==='out'?' on':'');
+  if(mode==='out'){
+    setTermRaw(
+      '<div><span class="t">[12:04:02]</span> <span class="dim">output:</span> scaler инициализирован, lr 3e-4, batch 512</div>'
+      +'<div><span class="t">[12:04:07]</span> <span class="dim">output:</span> эпоха 7/12 · loss 0.412 · grad_norm 0.87</div>'
+      +'<div><span class="t">[12:04:15]</span> <span class="dim">output:</span> checkpoint-620 сохранён · 62% обучения</div>');
+  } else {
+    setTermRaw(
+      '<div><span class="t">[12:04:11]</span> <span class="ok">R-5:</span> слот 1 — TPU×4, температура 25°C в норме</div>'
+      +'<div><span class="t">[12:04:18]</span> <span class="warn">R-3:</span> 84°C — стойка выше порога, проверьте охлаждение</div>'
+      +'<div><span class="t">[12:04:26]</span> <span class="ok">Coder-708O:</span> 99% в проде · мощность зала 353.4/374 кВт</div>');
+  }
+}
+function setTermRaw(html){ var b=$('term-body'); b.innerHTML=html; b.scrollTop=b.scrollHeight; }
+function clearTerm(){ setTermRaw('<div><span class="t">['+now()+']</span> <span class="dim">Терминал очищен.</span></div>'); }
+function toggleTerm(){
+  var p=document.querySelector('.panel-bottom');
+  var collapsed = p.style.marginBottom==='-150px';
+  p.style.marginBottom = collapsed ? '10px' : '-150px';
+  document.querySelector('.iconbtn:last-child').textContent = collapsed ? '▾' : '▴';
+  log(collapsed?'Панель терминала развёрнута.':'Панель терминала свёрнута.','dim');
+}
+
+function startTraining(){
+  if(training){ log('Обучение уже запущено — Vision-12B, '+trainPct+'%.','warn'); return; }
+  training=true;
+  $('train-btn').textContent='● Обучается…';
+  $('train-btn').disabled=true;
+  log('Обучение запущено: Vision-12B на серверах склада, старт с '+trainPct+'%.','ok');
+  trainTimer=setInterval(function(){
+    trainPct=Math.min(100, trainPct+1);
+    $('train-fill').style.width=trainPct+'%';
+    $('train-pct').textContent=trainPct+'%';
+    $('epoch').textContent = Math.min(12, 7+Math.floor((trainPct-62)/10))+'/12';
+    var m2=findModel('M-2'); if(m2) m2.pct=trainPct;
+    if(trainPct%5===0) log('Обучение Vision-12B: '+trainPct+'% · эпоха '+$('epoch').textContent+' · loss '+(0.41-(trainPct-62)*0.004).toFixed(3)+'.','dim');
+    if(trainPct>=100){
+      clearInterval(trainTimer); training=false;
+      $('train-btn').textContent='✓ Обучение завершено';
+      $('train-btn').disabled=false;
+      log('Vision-12B: обучение завершено (100%). Модель готова к экспорту.','ok');
+      if(m2){ m2.state='готова'; }
+      renderTree(); renderInspector(); if(sel.type==='model') renderEditor();
+      setTimeout(function(){ $('train-btn').textContent='▶ Продолжить обучение'; }, 2600);
+    }
+  }, 260);
+}
+
+/* ================= init ================= */
+renderTree(); renderTabs(); renderEditor(); renderInspector(); switchTerm('term');
+syncTop();
+</script>
+</body>
+</html>
