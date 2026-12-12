@@ -63,6 +63,35 @@ const PSU_OPTS := {
 	"none": {"name": "Обычное питание", "cost": 0, "kw": 0.0},
 	"line10": {"name": "Линия +10 кВт в зал", "cost": 2000, "kw": 10.0},
 }
+const PART_CATS := {"case": "Корпуса", "gpu": "Видеокарты", "mb": "Материнские платы", "cpu": "Процессоры", "ram": "Оперативная память", "psu": "Блоки питания", "cooler": "Охлаждение", "nvme": "Накопители", "router": "Сеть и кабели"}
+const PARTS := {
+	"case_atx": {"cat": "case", "name": "Корпус ATX Meshify", "cost": 140, "gpu_slots": 2, "power": 0.05, "desc": "2 видеокарты, хороший продув."},
+	"case_tower": {"cat": "case", "name": "Корпус Tower XL", "cost": 420, "gpu_slots": 4, "power": 0.08, "desc": "4 видеокарты, место под СЖО."},
+	"case_rack": {"cat": "case", "name": "Шасси стоечное 4U", "cost": 980, "gpu_slots": 8, "power": 0.15, "desc": "8 GPU в одну стойку."},
+	"gpu_4070": {"cat": "gpu", "name": "RTX 4070 12 ГБ", "cost": 650, "tf": 48.0, "power": 0.25, "heat": 0.22, "kind": "gpu", "desc": "Народная карта для первых моделей."},
+	"gpu_4090": {"cat": "gpu", "name": "RTX 4090 24 ГБ", "cost": 1750, "tf": 85.0, "power": 0.55, "heat": 0.38, "kind": "gpu", "desc": "Флагман потребительского сегмента."},
+	"gpu_h100": {"cat": "gpu", "name": "H100 80 ГБ SXM", "cost": 9200, "tf": 215.0, "power": 1.15, "heat": 0.62, "kind": "gpu", "desc": "Профессиональный ускоритель data-центров."},
+	"gpu_tpu5e": {"cat": "gpu", "name": "TPU v5e модуль", "cost": 6800, "tf": 330.0, "power": 1.4, "heat": 0.5, "kind": "tpu", "req": "distributed", "desc": "Тензорный модуль Google."},
+	"mb_b650": {"cat": "mb", "name": "Материнская плата B650 ATX", "cost": 190, "pcie": 2, "ram_slots": 4, "power": 0.1, "desc": "2 PCIe и 4 слота RAM — стартовая."},
+	"mb_eatx": {"cat": "mb", "name": "Материнская плата E-ATX Workstation", "cost": 640, "pcie": 4, "ram_slots": 8, "power": 0.18, "desc": "4 PCIe и 8 слотов RAM."},
+	"mb_server": {"cat": "mb", "name": "Материнская плата Server Dual", "cost": 1550, "pcie": 8, "ram_slots": 16, "power": 0.3, "req": "distributed", "desc": "Стоечная: 8 PCIe, 16 слотов RAM."},
+	"pcpu_8": {"cat": "cpu", "name": "CPU 8 ядер", "cost": 220, "cores": 8, "power": 0.12, "desc": "Базовый процессор."},
+	"pcpu_32": {"cat": "cpu", "name": "CPU 32 ядра", "cost": 780, "cores": 32, "power": 0.35, "desc": "Рабочая лошадка сборки."},
+	"pcpu_128": {"cat": "cpu", "name": "CPU 128 ядер Epyc", "cost": 2600, "cores": 128, "power": 1.1, "desc": "Серверный монстр."},
+	"pram_32": {"cat": "ram", "name": "DDR5 32 ГБ", "cost": 95, "gb": 32, "power": 0.03, "desc": "Одна планка памяти."},
+	"pram_128": {"cat": "ram", "name": "DDR5 Registered 128 ГБ", "cost": 420, "gb": 128, "power": 0.08, "desc": "Серверная планка RAM."},
+	"pram_512": {"cat": "ram", "name": "Модуль RAM 512 ГБ", "cost": 1900, "gb": 512, "power": 0.2, "req": "gen4", "desc": "Плотная память для больших моделей."},
+	"ppsu_750": {"cat": "psu", "name": "Блок питания 750 Вт", "cost": 110, "kw": 1.1, "power": 0.02, "desc": "Тянет стартовую сборку."},
+	"ppsu_1600": {"cat": "psu", "name": "Блок питания 1600 Вт", "cost": 340, "kw": 2.2, "power": 0.03, "desc": "Держит две RTX 4090 и CPU."},
+	"ppsu_3200": {"cat": "psu", "name": "Блок питания 3200 Вт Platinum", "cost": 890, "kw": 4.2, "power": 0.05, "desc": "Питание плотной сборки."},
+	"pcool_air": {"cat": "cooler", "name": "Башенное воздушное охлаждение", "cost": 60, "heat_mult": 1.0, "cool_bonus": 0.0, "power": 0.05, "desc": "Тихий воздух, без излишеств."},
+	"pcool_liquid": {"cat": "cooler", "name": "СЖО 360 мм", "cost": 240, "heat_mult": 0.55, "cool_bonus": 4.0, "power": 0.25, "req": "liquid_ops", "desc": "Жидкость снимает тепло с GPU."},
+	"pcool_oil": {"cat": "cooler", "name": "Иммерсионный бак", "cost": 1200, "heat_mult": 0.3, "cool_bonus": 9.0, "power": 0.6, "req": "gen4", "desc": "Погружное охлаждение."},
+	"pnvme_2": {"cat": "nvme", "name": "NVMe SSD 2 ТБ", "cost": 170, "tb": 2, "power": 0.05, "desc": "Системный и датасетный диск."},
+	"pnvme_8": {"cat": "nvme", "name": "NVMe SSD 8 ТБ", "cost": 620, "tb": 8, "power": 0.12, "desc": "Большой кэш датасетов: +качество."},
+	"prouter": {"cat": "router", "name": "Роутер 10 Гбит/с + свитч", "cost": 260, "net_bonus": 0.08, "power": 0.06, "desc": "Сеть между узлами: +8% к обучению."},
+	"pcable": {"cat": "router", "name": "Кабель питания + Ethernet", "cost": 25, "power": 0.0, "desc": "Без него ПК в стойку не воткнуть. Расходник на сборку."},
+}
 const FAB_NODES := {
 	"n7": {"name": "7 нм", "tf_mult": 1.0, "cost_mult": 1.0, "pow_mult": 1.0},
 	"n5": {"name": "5 нм", "tf_mult": 1.3, "cost_mult": 1.6, "pow_mult": 0.85, "req": "fab5"},
@@ -76,10 +105,15 @@ const FAB_SCALES := {
 	"XL": {"cores": 2048, "mem": 1024},
 }
 const RENT_OPTS := {
-	"r100": {"name": "Облако 100 TF", "tf": 100.0, "rate": 0.5},
-	"r500": {"name": "Облако 500 TF", "tf": 500.0, "rate": 2.0},
-	"r2500": {"name": "Облако 2500 TF", "tf": 2500.0, "rate": 9.0},
-	"r12000": {"name": "Облако 12000 TF", "tf": 12000.0, "rate": 40.0},
+	"aws_g6": {"name": "Amazon EC2 G6e · L4", "provider": "Amazon Web Services", "tf": 220.0, "ram_gb": 192, "rate": 1.1},
+	"aws_p5": {"name": "Amazon EC2 P5 · H100 ×8", "provider": "Amazon Web Services", "tf": 1650.0, "ram_gb": 1024, "rate": 7.5},
+	"aws_ultra": {"name": "Amazon UltraClusters · H100 ×64", "provider": "Amazon Web Services", "tf": 12000.0, "ram_gb": 8192, "rate": 42.0},
+	"gcp_a2": {"name": "Google Compute A2 · A100", "provider": "Google Cloud", "tf": 320.0, "ram_gb": 256, "rate": 1.5},
+	"gcp_a3": {"name": "Google Compute A3 · H100 ×8", "provider": "Google Cloud", "tf": 1800.0, "ram_gb": 2048, "rate": 8.4},
+	"gcp_tpu": {"name": "Google Cloud TPU v5p Pod", "provider": "Google Cloud", "tf": 6000.0, "ram_gb": 4096, "rate": 26.0, "kind": "tpu"},
+	"az_nc": {"name": "Microsoft Azure NC A100 ×4", "provider": "Microsoft Azure", "tf": 900.0, "ram_gb": 512, "rate": 4.4},
+	"az_nd": {"name": "Microsoft Azure ND H100 ×8", "provider": "Microsoft Azure", "tf": 1750.0, "ram_gb": 1536, "rate": 8.0},
+	"az_max": {"name": "Microsoft Azure HPC Max", "provider": "Microsoft Azure", "tf": 9000.0, "ram_gb": 6144, "rate": 34.0},
 }
 const STAGE_NAMES := ["Гараж", "Мастерская", "Зал", "Кампус", "Мегацентр"]
 const STAGE_CAPS := [12, 36, 108, 216, 432]
@@ -171,7 +205,8 @@ var workers: Array = []
 var training: Dictionary = {}
 var fab_chips: Array = []
 var fab_rd: Dictionary = {}
-var rent_key: String = "r500"
+var parts_stock: Dictionary = {}
+var rent_key: String = "aws_g6"
 var rent_tf: float = 0.0
 var uid_counter: int = 1
 var game_time: float = 0.0
@@ -205,14 +240,7 @@ func reset_fresh() -> void:
 	ambient_hot = 0.0
 	hot_until = 0.0
 	stats = {"trained": 0, "earned": 0.0, "spent": 0.0}
-	var g1 = _new_server(preset_custom("gpu1"), "GPU-узел RTX 4090 ×4", "gpu1")
-	g1["rack"] = 0
-	g1["slot"] = 0
-	servers.append(g1)
-	var c1 = _new_server(preset_custom("cpu"), "Data-узел 128 ядер + 1 ТБ RAM", "cpu")
-	c1["rack"] = 0
-	c1["slot"] = 1
-	servers.append(c1)
+	parts_stock = {}
 
 func log_msg(msg: String, color: String = "") -> void:
 	logged.emit(msg, color)
@@ -327,10 +355,15 @@ func agg() -> Dictionary:
 		a["power_used"] = float(a.power_used) * 0.8
 	if research.has("fp8"):
 		a["power_used"] = float(a.power_used) * 0.85
-	if rent_tf > 0.0 and not training.is_empty():
-		a["tflops"] = float(a.tflops) + rent_tf
-		a["heat"] = float(a.heat) + rent_tf / 2000.0
-		a["rent_tf"] = rent_tf
+	if rent_tf > 0.0:
+		a["ram"] = float(a.ram) + rent_ram_gb()
+		a["rent_ram"] = rent_ram_gb()
+		if str(RENT_OPTS.get(rent_key, {}).get("kind", "")) == "tpu":
+			a["tpu"] = true
+		if not training.is_empty():
+			a["tflops"] = float(a.tflops) + rent_tf
+			a["heat"] = float(a.heat) + rent_tf / 2000.0
+			a["rent_tf"] = rent_tf
 	return a
 
 func hall_temp(a: Dictionary) -> float:
@@ -771,9 +804,142 @@ func rent_toggle(key: String) -> void:
 		return
 	rent_key = key
 	rent_tf = float(RENT_OPTS[key].tf)
-	log_msg("Аренда облака: %d TFLOPS, плата $%.1f/сек только во время обучения" % [int(rent_tf), float(RENT_OPTS[key].rate)], "#ffb454")
+	log_msg("Аренда %s (%s): %d TFLOPS + %d ГБ RAM, плата $%.1f/сек только во время обучения" % [str(RENT_OPTS[key].name), str(RENT_OPTS[key].get("provider", "облако")), int(rent_tf), rent_ram_gb(), float(RENT_OPTS[key].rate)], "#ffb454")
 	save()
 	_changed()
+
+
+# ---------- комплектующие: магазин и сборка ПК ----------
+func rent_ram_gb() -> float:
+	if rent_tf <= 0.0:
+		return 0.0
+	return float(RENT_OPTS.get(rent_key, {}).get("ram_gb", 0))
+
+func part_stock(key: String) -> int:
+	return int(parts_stock.get(key, 0))
+
+func part_of(key: String) -> Dictionary:
+	return PARTS.get(key, {})
+
+func part_locked(key: String) -> bool:
+	var p: Dictionary = part_of(key)
+	return p.has("req") and not research.has(str(p.req))
+
+func buy_part(key: String) -> bool:
+	var p: Dictionary = part_of(key)
+	if p.is_empty():
+		return false
+	if part_locked(key):
+		log_msg("Деталь «%s» закрыта исследованием «%s»" % [str(p.get("name", key)), str(RESEARCH[str(p.req)].name)], "#ff6b57")
+		return false
+	var cost: int = int(p.cost)
+	if money < cost:
+		log_msg("Не хватает денег на «%s»: нужно %s" % [str(p.get("name", key)), fmt_money(cost)], "#ff6b57")
+		return false
+	money -= cost
+	stats["spent"] = float(stats.get("spent", 0.0)) + cost
+	parts_stock[key] = part_stock(key) + 1
+	log_msg("Куплено: %s (−%s). На складе: %d шт" % [str(p.get("name", key)), fmt_money(cost), part_stock(key)], "#ffb454")
+	save()
+	_changed()
+	return true
+
+func parts_sel_default() -> Dictionary:
+	return {"case": "case_atx", "mb": "mb_b650", "cpu": "pcpu_8", "gpu": "gpu_4070", "ram": "pram_32", "psu": "ppsu_750", "cooler": "pcool_air", "nvme": "pnvme_2", "router": false, "gpu_count": 1, "ram_count": 2}
+
+func assemble_preview(sel: Dictionary) -> Dictionary:
+	var errors: Array = []
+	var pcase: Dictionary = part_of(str(sel.get("case", "case_atx")))
+	var pmb: Dictionary = part_of(str(sel.get("mb", "mb_b650")))
+	var pcpu: Dictionary = part_of(str(sel.get("cpu", "pcpu_8")))
+	var pgpu: Dictionary = part_of(str(sel.get("gpu", "gpu_4070")))
+	var pram: Dictionary = part_of(str(sel.get("ram", "pram_32")))
+	var ppsu: Dictionary = part_of(str(sel.get("psu", "ppsu_750")))
+	var pcool: Dictionary = part_of(str(sel.get("cooler", "pcool_air")))
+	var nvme_key: String = str(sel.get("nvme", "pnvme_2"))
+	var pnvme: Dictionary = part_of(nvme_key) if nvme_key != "" else {}
+	var use_router: bool = bool(sel.get("router", false))
+	var prouter: Dictionary = part_of("prouter") if use_router else {}
+	var gcount: int = clampi(int(sel.get("gpu_count", 1)), 1, 8)
+	var rcount: int = clampi(int(sel.get("ram_count", 1)), 1, 16)
+	var need: Dictionary = {}
+	need[str(sel.get("case", "case_atx"))] = int(need.get(str(sel.get("case", "case_atx")), 0)) + 1
+	need[str(sel.get("mb", "mb_b650"))] = int(need.get(str(sel.get("mb", "mb_b650")), 0)) + 1
+	need[str(sel.get("cpu", "pcpu_8"))] = int(need.get(str(sel.get("cpu", "pcpu_8")), 0)) + 1
+	need[str(sel.get("gpu", "gpu_4070"))] = int(need.get(str(sel.get("gpu", "gpu_4070")), 0)) + gcount
+	need[str(sel.get("ram", "pram_32"))] = int(need.get(str(sel.get("ram", "pram_32")), 0)) + rcount
+	need[str(sel.get("psu", "ppsu_750"))] = int(need.get(str(sel.get("psu", "ppsu_750")), 0)) + 1
+	need[str(sel.get("cooler", "pcool_air"))] = int(need.get(str(sel.get("cooler", "pcool_air")), 0)) + 1
+	if nvme_key != "":
+		need[nvme_key] = int(need.get(nvme_key, 0)) + 1
+	if use_router:
+		need["prouter"] = int(need.get("prouter", 0)) + 1
+	need["pcable"] = int(need.get("pcable", 0)) + 1
+	for key in need:
+		var pk: Dictionary = part_of(str(key))
+		if part_locked(str(key)):
+			errors.append("«%s»: нужно исследование «%s»" % [str(pk.get("name", key)), str(RESEARCH[str(pk.req)].name)])
+		elif part_stock(str(key)) < int(need[key]):
+			errors.append("Не хватает на складе: %s (нужно %d, есть %d) — купи в магазине" % [str(pk.get("name", key)), int(need[key]), part_stock(str(key))])
+	if gcount > int(pcase.get("gpu_slots", 0)):
+		errors.append("Корпус «%s» держит до %d видеокарт" % [str(pcase.get("name", "?")), int(pcase.get("gpu_slots", 0))])
+	if gcount > int(pmb.get("pcie", 0)):
+		errors.append("Материнская плата «%s» имеет %d слотов PCIe" % [str(pmb.get("name", "?")), int(pmb.get("pcie", 0))])
+	if rcount > int(pmb.get("ram_slots", 0)):
+		errors.append("На плате «%s» только %d слотов RAM" % [str(pmb.get("name", "?")), int(pmb.get("ram_slots", 0))])
+	var tf: float = float(pgpu.get("tf", 0.0)) * float(gcount)
+	var power_used: float = float(pgpu.get("power", 0.0)) * float(gcount) + float(pcpu.get("power", 0.0)) + float(pmb.get("power", 0.0)) + float(pcase.get("power", 0.0)) + float(pram.get("power", 0.0)) * float(rcount) + float(ppsu.get("power", 0.0)) + float(pcool.get("power", 0.0)) + float(pnvme.get("power", 0.0)) + float(prouter.get("power", 0.0)) + 0.15
+	if power_used > float(ppsu.get("kw", 0.0)):
+		errors.append("Блок питания не тянет сборку: нужно %.2f кВт, БП даёт %.2f кВт — поставь мощнее" % [power_used, float(ppsu.get("kw", 0.0))])
+	var parts_cost: int = 0
+	for key in need:
+		parts_cost += int(part_of(str(key)).get("cost", 0)) * int(need[key])
+	var ram_gb: int = int(pram.get("gb", 0)) * rcount
+	var cores: int = int(pcpu.get("cores", 0))
+	var tag: String = "cpu"
+	if tf >= 100.0:
+		tag = "gpu"
+	elif cores >= 64:
+		tag = "data"
+	var custom: Dictionary = {
+		"gpu_tf": tf, "gpu_power": float(pgpu.get("power", 0.0)) * float(gcount),
+		"gpu_heat": float(pgpu.get("heat", 0.0)) * pow(float(gcount), 0.8),
+		"gpu_kind": str(pgpu.get("kind", "gpu")), "cores": cores, "ram_gb": ram_gb,
+		"nvme_tb": int(pnvme.get("tb", 0)), "heat_mult": float(pcool.get("heat_mult", 1.0)),
+		"cool_bonus": float(pcool.get("cool_bonus", 0.0)), "net_bonus": float(prouter.get("net_bonus", 0.0)),
+		"gen_kw": 0.0, "power_used": power_used, "cost": parts_cost, "tag": tag,
+	}
+	var nm: String = "ПК: %s ×%d · %d ГБ · %d ядер" % [str(pgpu.get("name", "GPU")), gcount, ram_gb, cores]
+	return {"custom": custom, "errors": errors, "name": nm, "parts_cost": parts_cost, "power": power_used}
+
+func assemble_pc(sel: Dictionary) -> bool:
+	var prev: Dictionary = assemble_preview(sel)
+	var errs: Array = prev.get("errors", [])
+	if not errs.is_empty():
+		log_msg("Сборка не проходит: %s" % str(errs[0]), "#ff6b57")
+		return false
+	var need: Dictionary = {}
+	need[str(sel.get("case", "case_atx"))] = int(need.get(str(sel.get("case", "case_atx")), 0)) + 1
+	need[str(sel.get("mb", "mb_b650"))] = int(need.get(str(sel.get("mb", "mb_b650")), 0)) + 1
+	need[str(sel.get("cpu", "pcpu_8"))] = int(need.get(str(sel.get("cpu", "pcpu_8")), 0)) + 1
+	need[str(sel.get("gpu", "gpu_4070"))] = int(need.get(str(sel.get("gpu", "gpu_4070")), 0)) + clampi(int(sel.get("gpu_count", 1)), 1, 8)
+	need[str(sel.get("ram", "pram_32"))] = int(need.get(str(sel.get("ram", "pram_32")), 0)) + clampi(int(sel.get("ram_count", 1)), 1, 16)
+	need[str(sel.get("psu", "ppsu_750"))] = int(need.get(str(sel.get("psu", "ppsu_750")), 0)) + 1
+	need[str(sel.get("cooler", "pcool_air"))] = int(need.get(str(sel.get("cooler", "pcool_air")), 0)) + 1
+	var nvme_key: String = str(sel.get("nvme", "pnvme_2"))
+	if nvme_key != "":
+		need[nvme_key] = int(need.get(nvme_key, 0)) + 1
+	if bool(sel.get("router", false)):
+		need["prouter"] = int(need.get("prouter", 0)) + 1
+	need["pcable"] = int(need.get("pcable", 0)) + 1
+	for key in need:
+		parts_stock[str(key)] = part_stock(str(key)) - int(need[key])
+	var srv: Dictionary = _new_server(prev.custom, str(prev.name), "partpc")
+	servers.append(srv)
+	log_msg("Собран ПК «%s» → на склад. Подключи питание/кабель и поставь в стойку (E у слота)" % str(prev.name), "#a3e635")
+	save()
+	_changed()
+	return true
 
 # ---------- обучение ----------
 func _gen_name(type: String) -> String:
@@ -1152,7 +1318,7 @@ func save() -> void:
 		"money": money, "rp": rp, "stage": stage, "slots_bonus": slots_bonus,
 		"servers": servers, "models": models, "research": research, "contracts": contracts,
 		"workers": workers, "fab_chips": fab_chips, "fab_rd": fab_rd,
-		"rent_key": rent_key, "uid": uid_counter, "game_time": game_time, "stats": stats,
+		"rent_key": rent_key, "parts_stock": parts_stock, "uid": uid_counter, "game_time": game_time, "stats": stats,
 	}
 	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -1181,7 +1347,10 @@ func load_save() -> void:
 	workers = d.get("workers", [])
 	fab_chips = d.get("fab_chips", [])
 	fab_rd = d.get("fab_rd", {})
-	rent_key = str(d.get("rent_key", "r500"))
+	rent_key = str(d.get("rent_key", "aws_g6"))
+	if not RENT_OPTS.has(rent_key):
+		rent_key = "aws_g6"
+	parts_stock = d.get("parts_stock", {})
 	uid_counter = int(d.get("uid", 1))
 	game_time = float(d.get("game_time", 0.0))
 	stats = d.get("stats", stats)

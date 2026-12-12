@@ -28,7 +28,7 @@ var sel_cc: int = 1
 var sel_fab_kind: String = "gpu"
 var sel_fab_node: String = "n7"
 var sel_fab_scale: String = "L"
-var sel_rent: String = "r500"
+var sel_rent: String = "aws_g6"
 var sel_type: String = "chat"
 var sel_dataset: String = "wiki"
 var sel_arch: String = "rnn"
@@ -37,6 +37,17 @@ var sel_lr: String = "std"
 var sel_batch: String = "std"
 var p_slider_val: float = 250.0
 var t_slider_val: float = 384.0
+var sel_pcase: String = "case_atx"
+var sel_pmb: String = "mb_b650"
+var sel_pcpu: String = "pcpu_8"
+var sel_pgpu: String = "gpu_4070"
+var sel_pram: String = "pram_32"
+var sel_ppsu: String = "ppsu_750"
+var sel_pcool: String = "pcool_air"
+var sel_pnvme: String = "pnvme_2"
+var sel_pgcount: int = 1
+var sel_prcount: int = 2
+var sel_prouter: bool = false
 
 # живые ссылки вкладки lab: драг слайдеров обновляет только лейблы, без перестройки
 var params_val_lbl: Label
@@ -181,6 +192,28 @@ func _on_opt(index: int, ob: OptionButton) -> void:
 			sel_fab_scale = key
 		"ob_rent":
 			sel_rent = key
+		"ob_pcase":
+			sel_pcase = key
+		"ob_pmb":
+			sel_pmb = key
+		"ob_pcpu":
+			sel_pcpu = key
+		"ob_pgpu":
+			sel_pgpu = key
+		"ob_pram":
+			sel_pram = key
+		"ob_ppsu":
+			sel_ppsu = key
+		"ob_pcool":
+			sel_pcool = key
+		"ob_pnvme":
+			sel_pnvme = key
+		"ob_pgcount":
+			sel_pgcount = int(key)
+		"ob_prcount":
+			sel_prcount = int(key)
+		"ob_prouter":
+			sel_prouter = key == "1"
 	if ob.name != "ob_rent":
 		_rebuild()
 
@@ -542,6 +575,7 @@ func _build_shop(a: Dictionary) -> void:
 		["chipfab", "Свои чипы"],
 		["storage", "Склад (%d)" % storage_all.size()],
 		["hall", "Зал"],
+		["parts", "Магазин ПК"],
 	], shop_sub, _on_shop_sub)
 	match shop_sub:
 		"builder":
@@ -552,6 +586,8 @@ func _build_shop(a: Dictionary) -> void:
 			_build_shop_storage(storage_all)
 		"hall":
 			_build_shop_hall(a)
+		"parts":
+			_build_shop_parts()
 		_:
 			_build_shop_presets()
 
@@ -746,6 +782,95 @@ func _fab_preview_text() -> String:
 		txt += "\nЗакрыто: нужно исследование «%s»" % req_name
 	return txt
 
+func _parts_sel() -> Dictionary:
+	return {"case": sel_pcase, "mb": sel_pmb, "cpu": sel_pcpu, "gpu": sel_pgpu, "ram": sel_pram, "psu": sel_ppsu, "cooler": sel_pcool, "nvme": sel_pnvme, "router": sel_prouter, "gpu_count": sel_pgcount, "ram_count": sel_prcount}
+
+func _part_stats_line(p: Dictionary) -> String:
+	var cat: String = str(p.get("cat", ""))
+	match cat:
+		"case":
+			return "видеокарт: %d" % int(p.get("gpu_slots", 0))
+		"gpu":
+			return "%.0f TFLOPS · %.2f кВт · тепло %.2f" % [float(p.get("tf", 0.0)), float(p.get("power", 0.0)), float(p.get("heat", 0.0))]
+		"mb":
+			return "PCIe: %d · слотов RAM: %d" % [int(p.get("pcie", 0)), int(p.get("ram_slots", 0))]
+		"cpu":
+			return "ядер: %d · %.2f кВт" % [int(p.get("cores", 0)), float(p.get("power", 0.0))]
+		"ram":
+			return "%d ГБ · %.2f кВт" % [int(p.get("gb", 0)), float(p.get("power", 0.0))]
+		"psu":
+			return "мощность %.1f кВт" % float(p.get("kw", 0.0))
+		"cooler":
+			return "тепло ×%.2f · охлаждение +%d" % [float(p.get("heat_mult", 1.0)), int(p.get("cool_bonus", 0))]
+		"nvme":
+			return "объём %d ТБ" % int(p.get("tb", 0))
+		"router":
+			if p.has("net_bonus"):
+				return "сеть +%d%% к обучению" % int(float(p.get("net_bonus", 0.0)) * 100.0)
+			return "расходник на сборку"
+	return ""
+
+func _build_shop_parts() -> void:
+	_lbl(_parent, "Интернет-магазин комплектующих: купи детали, собери ПК на столе в гараже (E у стола) и поставь готовый ПК в стойку. Без своих серверов с нуля — арендуй инстанс во вкладке «Зал».", 12, COL_MUTED, true)
+	_section(_parent, "МАГАЗИН КОМПЛЕКТУЮЩИХ")
+	for cat in Sim.PART_CATS:
+		_lbl(_parent, str(Sim.PART_CATS[cat]).to_upper(), 13, COL_AMBER)
+		for key in Sim.PARTS:
+			var p: Dictionary = Sim.PARTS[key]
+			if str(p.get("cat", "")) != str(cat):
+				continue
+			var locked: bool = p.has("req") and not Sim.research.has(str(p.get("req", "")))
+			var stats: String = _part_stats_line(p)
+			var owned: String = "на складе: %d" % Sim.part_stock(str(key))
+			var v := _card(_parent, "%s — %s" % [str(p.get("name", "?")), owned], str(p.get("desc", "")), stats)
+			var bb := _btn(v, "Нужна наука" if locked else ("Купить — %s" % Sim.fmt_money(int(p.get("cost", 0)))), not locked)
+			bb.custom_minimum_size = Vector2(0, 34)
+			bb.disabled = locked or Sim.money < int(p.get("cost", 0))
+			bb.pressed.connect(Sim.buy_part.bind(str(key)))
+	_section(_parent, "СБОРКА ПК (на столе в гараже)")
+	var cats_sel: Array = [["case", "ob_pcase", sel_pcase, "Корпус:"], ["mb", "ob_pmb", sel_pmb, "Материнская плата:"], ["cpu", "ob_pcpu", sel_pcpu, "Процессор:"], ["gpu", "ob_pgpu", sel_pgpu, "Видеокарта:"], ["ram", "ob_pram", sel_pram, "Оперативная память (планка):"], ["psu", "ob_ppsu", sel_ppsu, "Блок питания:"], ["cooler", "ob_pcool", sel_pcool, "Охлаждение:"]]
+	for cs in cats_sel:
+		_lbl(_parent, str(cs[3]), 13, COL_AMBER)
+		var items: Array = []
+		for key in Sim.PARTS:
+			var p2: Dictionary = Sim.PARTS[key]
+			if str(p2.get("cat", "")) != str(cs[0]):
+				continue
+			var locked2: bool = p2.has("req") and not Sim.research.has(str(p2.get("req", "")))
+			items.append([str(key), str(p2.get("name", "?")), locked2])
+		_opt_button(_parent, str(cs[1]), items, str(cs[2]))
+	_lbl(_parent, "Видеокарт в сборке:", 13, COL_AMBER)
+	var gc_items: Array = []
+	for gn in [1, 2, 4, 8]:
+		gc_items.append([str(gn), "×%d" % gn, false])
+	_opt_button(_parent, "ob_pgcount", gc_items, str(sel_pgcount))
+	_lbl(_parent, "Планок RAM:", 13, COL_AMBER)
+	var rc_items: Array = []
+	for rn in [1, 2, 4, 8, 16]:
+		rc_items.append([str(rn), "×%d" % rn, false])
+	_opt_button(_parent, "ob_prcount", rc_items, str(sel_prcount))
+	_lbl(_parent, "Накопитель NVMe:", 13, COL_AMBER)
+	var nv_items: Array = [["", "Без накопителя", false]]
+	for key in Sim.PARTS:
+		var p3: Dictionary = Sim.PARTS[key]
+		if str(p3.get("cat", "")) != "nvme":
+			continue
+		nv_items.append([str(key), str(p3.get("name", "?")), false])
+	_opt_button(_parent, "ob_pnvme", nv_items, sel_pnvme)
+	_lbl(_parent, "Роутер/свитч:", 13, COL_AMBER)
+	_opt_button(_parent, "ob_prouter", [["0", "Без роутера (кабель в розетку)", false], ["1", "С роутером +8% сети", false]], "1" if sel_prouter else "0")
+	var prev: Dictionary = Sim.assemble_preview(_parts_sel())
+	var cust: Dictionary = prev.get("custom", {})
+	var errs: Array = prev.get("errors", [])
+	var prev_txt: String = "Сборка: %s\n%.0f TFLOPS · %.2f кВт (БП держит) · RAM %d ГБ · ядер %d · детали стоят %s (уже куплены) + кабель 1 шт" % [str(prev.get("name", "?")), float(cust.get("gpu_tf", 0.0)), float(cust.get("power_used", 0.0)), int(cust.get("ram_gb", 0)), int(cust.get("cores", 0)), Sim.fmt_money(int(prev.get("parts_cost", 0)))]
+	_lbl(_parent, prev_txt, 13, COL_TEAL, true)
+	if not errs.is_empty():
+		_lbl(_parent, "Не собрать:\n" + "\n".join(PackedStringArray(errs)), 13, COL_RED, true)
+	var ab := _btn(_parent, "Собрать ПК — на склад", true)
+	ab.custom_minimum_size = Vector2(0, 44)
+	ab.disabled = not errs.is_empty()
+	ab.pressed.connect(func() -> void: Sim.assemble_pc(_parts_sel()))
+
 func _build_shop_storage(storage_all: Array) -> void:
 	if storage_all.is_empty():
 		_lbl(_parent, "Склад пуст. Купи готовую сборку во вкладке «Пресеты» или собери машину в «Конструкторе».", 13, COL_MUTED, true)
@@ -780,7 +905,7 @@ func _build_shop_hall(a: Dictionary) -> void:
 	b2.disabled = Sim.money < cost or Sim.installed_count() >= Sim.slots_cap()
 	b2.pressed.connect(Sim.expand_slots)
 	_section(_parent, "АРЕНДА ОБЛАКА")
-	_lbl(_parent, "Нет своих серверов? Арендуй мощности у провайдера — плата только во время обучения, электричество зала не тратится, RAM облако не даёт.", 12, COL_MUTED, true)
+	_lbl(_parent, "Нет своих серверов? Арендуй инстанс у Amazon / Google Cloud / Microsoft Azure — плата только во время обучения, электричество зала не тратится, RAM инстанса идёт под модель.", 12, COL_MUTED, true)
 	var rentrow := HBoxContainer.new()
 	rentrow.add_theme_constant_override("separation", 6)
 	_parent.add_child(rentrow)

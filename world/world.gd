@@ -186,7 +186,7 @@ func _build_environment() -> void:
 		o.omni_range = 17.0
 		add_child(o)
 
-func _make_door(pos: Vector3, width: float, nm: String) -> Dictionary:
+func _make_door(pos: Vector3, width: float, nm: String, door_idx: int = 0) -> Dictionary:
 	var root := Node3D.new()
 	root.name = nm
 	root.position = pos
@@ -202,7 +202,7 @@ func _make_door(pos: Vector3, width: float, nm: String) -> Dictionary:
 	drum.rotation.z = PI / 2.0
 	for sx in [-width / 2.0 - 0.18, width / 2.0 + 0.18]:
 		_box(root, Vector3(sx, 1.7, 0), Vector3(0.18, 3.4, 0.3), metal, "rail")
-	var body = _collider(root, Vector3(0, 1.6, 0), Vector3(width, 3.2, 0.4))
+	var body = _collider(root, Vector3(0, 1.6, 0), Vector3(width, 3.2, 0.4), "door", door_idx)
 	return {"leaf": leaf, "body": body}
 
 func _open_door(d: Dictionary) -> void:
@@ -226,20 +226,20 @@ func _build_world() -> void:
 		_collider(self, p[0], p[1])
 	# перегородки зон: гараж z=9, мастерская z=0.9 (проёмы 6м закрыты воротами)
 	var part_mat = _mat(Color(0.19, 0.18, 0.16), 0.9, 0.1)
-	for z in [9.0, 0.9]:
+	for z in [7.5, 0.9]:
 		_box(self, Vector3(-10.5, 4, z), Vector3(15, 8, 0.35), part_mat, "part_l")
 		_box(self, Vector3(10.5, 4, z), Vector3(15, 8, 0.35), part_mat, "part_r")
 		_box(self, Vector3(0, 6.2, z), Vector3(6, 3.6, 0.35), part_mat, "part_top")
 		_collider(self, Vector3(-10.5, 4, z), Vector3(15, 8, 0.5))
 		_collider(self, Vector3(10.5, 4, z), Vector3(15, 8, 0.5))
-	door1 = _make_door(Vector3(0, 0, 9.0), 6.0, "DoorGarage")
-	door2 = _make_door(Vector3(0, 0, 0.9), 6.0, "DoorWorkshop")
+	door1 = _make_door(Vector3(0, 0, 7.5), 6.0, "DoorGarage", 1)
+	door2 = _make_door(Vector3(0, 0, 0.9), 6.0, "DoorWorkshop", 2)
 	var gsign := Label3D.new()
 	gsign.text = "ГАРАЖ"
 	gsign.font_size = 96
 	gsign.pixel_size = 0.009
 	gsign.modulate = COL_AMBER
-	gsign.position = Vector3(0, 5.5, 9.35)
+	gsign.position = Vector3(0, 5.5, 7.85)
 	add_child(gsign)
 	var wsign := Label3D.new()
 	wsign.text = "МАСТЕРСКАЯ"
@@ -248,10 +248,37 @@ func _build_world() -> void:
 	wsign.modulate = COL_TEAL
 	wsign.position = Vector3(0, 5.5, 1.25)
 	add_child(wsign)
-	_box(self, Vector3(-5.5, 1.1, 11.5), Vector3(0.5, 2.2, 3.2), _mat(Color(0.25, 0.23, 0.2), 0.8, 0.3), "garage_shelf")
+	# гараж — отдельная комната x -8..8, z 7.5..14: боковые стены
+	var garage_wall_mat = _mat(Color(0.21, 0.2, 0.18), 0.9, 0.1)
+	for sx in [-8.0, 8.0]:
+		_box(self, Vector3(sx, 4, 10.85), Vector3(0.35, 8, 6.7), garage_wall_mat, "garage_side")
+		_collider(self, Vector3(sx, 4, 10.85), Vector3(0.5, 8, 6.7))
+	# южные ворота гаража (декор, за спиной у спавна) и окна
+	var gdoor_mat = _mat(Color(0.3, 0.33, 0.38), 0.55, 0.6)
+	for gi in range(6):
+		_box(self, Vector3(0, 0.35 + float(gi) * 0.54, 13.95), Vector3(7.0, 0.5, 0.12), gdoor_mat, "south_door_slat")
+	_box(self, Vector3(0, 0.18, 13.9), Vector3(7.0, 0.22, 0.14), _mat(Color(0.55, 0.32, 0.08), 0.6, 0.3, COL_AMBER, 0.4), "south_door_stripe")
+	for sx2 in [-3.7, 3.7]:
+		_box(self, Vector3(sx2, 1.7, 13.95), Vector3(0.2, 3.4, 0.25), gdoor_mat, "south_door_post")
+	var win_mat = _mat(Color(0.55, 0.68, 0.78), 0.3, 0.1, Color(0.75, 0.85, 0.95), 1.1)
+	for wx in [-5.5, 5.5]:
+		_box(self, Vector3(wx, 3.4, 13.97), Vector3(2.6, 1.5, 0.1), win_mat, "garage_window")
+		_box(self, Vector3(wx, 3.4, 13.93), Vector3(2.7, 0.12, 0.06), gdoor_mat, "window_bar")
+	# стеллаж с коробками у западной стены, шины в юго-западном углу
+	_box(self, Vector3(-7.4, 1.1, 10.5), Vector3(0.5, 2.2, 3.0), _mat(Color(0.25, 0.23, 0.2), 0.8, 0.3), "garage_shelf")
+	var crate_m = _mat(Color(0.32, 0.25, 0.16), 0.85, 0.05)
+	for ci2 in range(3):
+		_box(self, Vector3(-7.35, 0.85 + float(ci2) * 0.62, 9.8 + float(ci2 % 2) * 1.1), Vector3(0.55, 0.5, 0.9), crate_m, "shelf_box")
 	for ti in range(3):
-		var tire = _cyl(self, Vector3(5.5, 0.45, 10.6 + float(ti) * 0.85), 0.45, 0.3, _mat(Color(0.05, 0.05, 0.05), 0.95), "tire")
+		var tire = _cyl(self, Vector3(-6.9, 0.45, 12.4 + float(ti) * 0.85), 0.45, 0.3, _mat(Color(0.05, 0.05, 0.05), 0.95), "tire")
 		tire.rotation.z = PI / 2.0
+	# инструментальный шкаф у восточной стены и разметка парковки на полу
+	_box(self, Vector3(7.35, 1.0, 12.9), Vector3(0.6, 2.0, 1.6), _mat(Color(0.45, 0.18, 0.12), 0.6, 0.4), "tool_cabinet")
+	for di in range(4):
+		_box(self, Vector3(7.02, 0.45 + float(di) * 0.42, 12.9), Vector3(0.06, 0.1, 1.3), _mat(Color(0.7, 0.72, 0.75), 0.4, 0.7), "drawer_line")
+	var line_mat = _mat(Color(0.62, 0.48, 0.14), 0.8, 0.0)
+	for lx in [-2.2, 2.2]:
+		_box(self, Vector3(lx, 0.02, 11.0), Vector3(0.18, 0.03, 5.6), line_mat, "floor_line")
 	# световые полосы, балки, лампы
 	var strip_mat = _mat(Color(0.08, 0.2, 0.18), 0.6, 0.0, COL_TEAL, 1.6)
 	_box(self, Vector3(0, 0.06, -5.2), Vector3(36, 0.06, 0.18), strip_mat, "strip1")
@@ -286,6 +313,7 @@ func _build_world() -> void:
 	_make_terminal(Vector3(-4.6, 0, -1.0), 0.0, "ЖЕЛЕЗО", "shop", COL_AMBER)
 	_make_terminal(Vector3(4.6, 0, -1.0), 0.0, "ОБУЧЕНИЕ", "lab", COL_TEAL)
 	_build_workbench()
+	_build_pc_bench()
 	_build_laptop_desk()
 	_build_props()
 	drone_node = GLB_DRONE.instantiate()
@@ -415,6 +443,51 @@ func _make_terminal(pos: Vector3, rot_y: float, title: String, kind: String, col
 	ico.position = Vector3(0, 2.05, 0.35)
 	root.add_child(ico)
 
+func _build_pc_bench() -> void:
+	var root := Node3D.new()
+	root.name = "PcBench"
+	root.position = Vector3(5.0, 0, 11.4)
+	root.rotation.y = -PI / 2.0
+	add_child(root)
+	var metal = _mat(Color(0.2, 0.22, 0.25), 0.5, 0.6)
+	var wood = _mat(Color(0.38, 0.28, 0.17), 0.8, 0.05)
+	_box(root, Vector3(0, 0.95, 0), Vector3(2.6, 0.1, 1.15), wood, "bench_top")
+	for sx in [-1.15, 1.15]:
+		for sz in [-0.45, 0.45]:
+			_box(root, Vector3(sx, 0.45, sz), Vector3(0.09, 0.9, 0.09), metal, "leg")
+	# открытый корпус ПК с платой и видеокартой
+	_box(root, Vector3(-0.7, 1.13, 0.05), Vector3(0.55, 0.26, 0.95), _mat(Color(0.1, 0.11, 0.13), 0.5, 0.5), "open_case")
+	_box(root, Vector3(-0.7, 1.28, 0.05), Vector3(0.45, 0.03, 0.8), _mat(Color(0.08, 0.12, 0.1), 0.4, 0.6, COL_TEAL, 0.8), "motherboard")
+	_box(root, Vector3(-0.7, 1.32, 0.1), Vector3(0.4, 0.04, 0.3), _mat(Color(0.12, 0.1, 0.08), 0.4, 0.5, COL_AMBER, 0.9), "gpu_card")
+	# монитор и клавиатура
+	var mon = _box(root, Vector3(0.6, 1.45, -0.3), Vector3(1.2, 0.8, 0.06), metal, "monitor")
+	mon.rotation.x = -0.15
+	var bscr = _box(root, Vector3(0.6, 1.45, -0.26), Vector3(1.06, 0.66, 0.02), _mat(Color(0.03, 0.07, 0.08), 0.35, 0.1, COL_TEAL, 1.4), "bench_screen")
+	bscr.rotation.x = -0.15
+	_box(root, Vector3(0.6, 1.02, 0.08), Vector3(0.9, 0.04, 0.35), metal, "keyboard")
+	# коробки комплектующих рядом и табурет
+	var box_m = _mat(Color(0.4, 0.3, 0.18), 0.85, 0.05)
+	_box(root, Vector3(1.55, 0.3, 0.25), Vector3(0.65, 0.6, 0.65), box_m, "parts_box")
+	_box(root, Vector3(1.5, 0.82, 0.2), Vector3(0.5, 0.45, 0.5), _mat(Color(0.2, 0.24, 0.3), 0.6, 0.4), "parts_box2")
+	_box(root, Vector3(1.52, 1.08, 0.2), Vector3(0.42, 0.06, 0.42), _mat(Color(0.08, 0.14, 0.1), 0.4, 0.5, COL_GREEN, 0.7), "ram_stick")
+	_cyl(root, Vector3(0.1, 0.58, 0.95), 0.32, 0.08, wood, "stool_seat")
+	_cyl(root, Vector3(0.1, 0.27, 0.95), 0.05, 0.55, metal, "stool_leg")
+	_collider(root, Vector3(0, 0.9, 0), Vector3(2.9, 1.9, 1.7), "parts", -1)
+	var lbl := Label3D.new()
+	lbl.text = "СТОЛ СБОРКИ ПК"
+	lbl.font_size = 64
+	lbl.pixel_size = 0.007
+	lbl.modulate = COL_AMBER
+	lbl.position = Vector3(0, 2.3, 0.35)
+	root.add_child(lbl)
+	var ico := Label3D.new()
+	ico.text = "магазин и сборка — E"
+	ico.font_size = 40
+	ico.pixel_size = 0.005
+	ico.modulate = Color(0.8, 0.83, 0.85)
+	ico.position = Vector3(0, 2.02, 0.35)
+	root.add_child(ico)
+
 func _build_workbench() -> void:
 	var root := Node3D.new()
 	root.name = "Workbench"
@@ -472,7 +545,7 @@ func _build_laptop_desk() -> void:
 	_box(root, Vector3(0, 0.05, 0.85), Vector3(2.2, 0.05, 0.14), _mat(Color(0.08, 0.16, 0.14), 0.5, 0.0, COL_TEAL, 1.2), "desk_strip")
 
 func _build_props() -> void:
-	var gen_spots = [Vector3(-15.2, 0, 10.8), Vector3(15.2, 0, 10.8), Vector3(-15.2, 0, -11.2)]
+	var gen_spots = [Vector3(-15.2, 0, 5.2), Vector3(15.2, 0, -11.2), Vector3(-15.2, 0, -11.2)]
 	var gen_rots = [0.35, -0.35, 0.0]
 	for i in gen_spots.size():
 		var g = GLB_GEN.instantiate()
@@ -844,6 +917,15 @@ func _try_interact() -> void:
 				if Sim.install_server(int(pick.id), rack, slot):
 					ui.sel_rack = rack
 		return
+	if kind == "door":
+		_try_door(idx)
+		return
+	if kind == "parts":
+		var pnode = ui.get("panels")
+		if pnode:
+			pnode.set("shop_sub", "parts")
+		ui.open_gui("shop", -1)
+		return
 	if kind == "laptop":
 		_laptop_seat()
 	elif kind == "shop":
@@ -852,6 +934,26 @@ func _try_interact() -> void:
 		ui.open_gui("lab", -1)
 	elif kind == "rack":
 		ui.open_gui("racks", idx)
+
+func _try_door(idx: int) -> void:
+	if idx == 1:
+		if door1_open:
+			ui.toast("Ворота в мастерскую уже открыты")
+		elif Sim.stage >= 1:
+			door1_open = true
+			_open_door(door1)
+			ui.toast("Ворота в мастерскую открыты")
+		else:
+			ui.toast("Ворота заперты: нужно помещение «Мастерская» — ноутбук → Серверы → Зал ($15 000)")
+	elif idx == 2:
+		if door2_open:
+			ui.toast("Ворота в зал уже открыты")
+		elif Sim.stage >= 2:
+			door2_open = true
+			_open_door(door2)
+			ui.toast("Ворота в зал открыты")
+		else:
+			ui.toast("Ворота заперты: нужно помещение «Зал» — ноутбук → Серверы → Зал ($120 000)")
 
 func _pick_at_screen(screen_pos: Vector2) -> void:
 	if ui and ui.is_open():
@@ -871,6 +973,11 @@ func _pick_at_screen(screen_pos: Vector2) -> void:
 		ui.open_gui("lab", -1)
 	elif kind == "laptop":
 		ui.open_gui("home", -1)
+	elif kind == "parts":
+		var pnode2 = ui.get("panels")
+		if pnode2:
+			pnode2.set("shop_sub", "parts")
+		ui.open_gui("shop", -1)
 
 func _update_prompt() -> void:
 	if ui == null or ui.is_open():
@@ -901,6 +1008,13 @@ func _update_prompt() -> void:
 		ui.set_prompt("[E] Стойка R-%d — открыть" % (idx + 1))
 	elif kind == "laptop":
 		ui.set_prompt("[E] Ноутбук — открыть GUI")
+	elif kind == "door":
+		if idx == 1:
+			ui.set_prompt("[E] Ворота в мастерскую" if Sim.stage >= 1 else "Ворота закрыты — нужна «Мастерская» $15 000 (Серверы → Зал)")
+		else:
+			ui.set_prompt("[E] Ворота в зал" if Sim.stage >= 2 else "Ворота закрыты — нужен «Зал» $120 000 (Серверы → Зал)")
+	elif kind == "parts":
+		ui.set_prompt("[E] Стол сборки ПК — магазин комплектующих и сборка")
 	else:
 		ui.set_prompt("[E] " + ("терминал обучения" if kind == "lab" else "верстак / терминал сборки"))
 
@@ -995,8 +1109,16 @@ func _run_test_sim() -> void:
 	var sel = {"gpu": "rtx4", "cpu": "c64", "ram": "r512", "nvme": "nv2", "cool": "air", "net": "eth25", "psu": "none", "chip_count": 1}
 	Sim.build_custom(sel)
 	print("[TEST] custom servers=", Sim.servers.size())
-	Sim.rent_toggle("r500")
-	print("[TEST] rent tf=", int(Sim.rent_tf))
+	for pk in ["case_atx", "mb_b650", "pcpu_8", "gpu_4070", "pram_32", "pram_32", "ppsu_750", "pcool_air", "pnvme_2", "pcable"]:
+		Sim.buy_part(pk)
+	var assembled: bool = Sim.assemble_pc(Sim.parts_sel_default())
+	print("[TEST] parts pc assembled=", assembled, " servers=", Sim.servers.size())
+	if assembled:
+		var pst = Sim.storage_list()
+		if not pst.is_empty():
+			Sim.install_first_free(int(pst[pst.size() - 1].id))
+	Sim.rent_toggle("aws_g6")
+	print("[TEST] rent tf=", int(Sim.rent_tf), " ram=", int(Sim.rent_ram_gb()))
 	Sim.stage_up()
 	print("[TEST] stage=", Sim.stage)
 	Sim.rp = maxi(Sim.rp, 60)
@@ -1022,7 +1144,7 @@ func _run_test_sim() -> void:
 			print("[TEST] ui tab=", tab)
 		var panels_node = ui.get("panels")
 		if panels_node:
-			for sub in ["builder", "chipfab", "storage", "hall", "presets"]:
+			for sub in ["builder", "chipfab", "storage", "hall", "parts", "presets"]:
 				panels_node.set("shop_sub", sub)
 				ui.open_gui("shop", 0)
 				print("[TEST] ui shop=", sub)
