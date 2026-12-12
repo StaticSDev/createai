@@ -1016,4 +1016,16 @@ func _run_test_sim() -> void:
 		for i in range(50):
 			Sim.tick(0.1)
 		print("[TEST] income/s=", Sim.model_income(Sim.models[0]), " money=", int(Sim.money))
+	if ui:
+		for tab in ["home", "shop", "racks", "lab", "models", "research", "orders"]:
+			ui.open_gui(tab, 0)
+			print("[TEST] ui tab=", tab)
+		var panels_node = ui.get("panels")
+		if panels_node:
+			for sub in ["builder", "chipfab", "storage", "hall", "presets"]:
+				panels_node.set("shop_sub", sub)
+				ui.open_gui("shop", 0)
+				print("[TEST] ui shop=", sub)
+		ui.close_gui()
+		print("[TEST] ui closed=", not ui.is_open())
 	print("[TEST] OK")
